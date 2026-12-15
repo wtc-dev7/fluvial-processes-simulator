@@ -1,0 +1,2250 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D 流水侵蝕、搬運與堆積模擬實驗室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        html {
+            font-size: 18px;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+            overflow: hidden;
+            background-color: #0c1220;
+        }
+
+        .btn-tactile {
+            transition: transform 0.1s ease, background-color 0.15s ease;
+        }
+        .btn-tactile:active {
+            transform: scale(0.95);
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-slate-100">
+
+    <!-- 頂部控制列 -->
+    <header class="bg-slate-900/95 border-b border-slate-700/80 px-3 md:px-5 py-2 flex items-center justify-between z-20 shadow-md shrink-0 gap-2">
+        <!-- 水量控制分頁 -->
+        <div class="flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+            <button id="flow-off" onclick="setFlowLevel(0)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                停水
+            </button>
+            <button id="flow-low" onclick="setFlowLevel(1)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                細雨 (小)
+            </button>
+            <button id="flow-med" onclick="setFlowLevel(2)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white shadow">
+                流水 (中)
+            </button>
+            <button id="flow-high" onclick="setFlowLevel(3)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                暴雨 (大)
+            </button>
+        </div>
+
+        <!-- 右側設定與重設按鈕 -->
+        <div class="flex items-center gap-1.5 md:gap-2 relative">
+            <button id="settings-toggle-btn" onclick="toggleSettingsModal()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/70 text-xs md:text-sm font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>設定</span>
+            </button>
+            <button onclick="resetCameraView()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs md:text-sm font-bold px-2.5 py-1.5 rounded-xl border border-slate-600">
+                重置視角
+            </button>
+            <button onclick="resetTerrain()" class="btn-tactile bg-rose-600 hover:bg-rose-500 text-white text-xs md:text-sm font-bold px-2.5 md:px-3 py-1.5 rounded-xl shadow">
+                重塑土堤
+            </button>
+        </div>
+    </header>
+
+    <!-- 設定選單面板 -->
+    <div id="settings-modal" class="hidden fixed top-14 right-3 md:right-5 w-[330px] md:w-[390px] max-h-[calc(100vh-4.5rem)] overflow-y-auto bg-slate-900/95 backdrop-blur-md border border-slate-600/90 rounded-2xl shadow-2xl z-40 p-4 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+            <span class="text-sm font-black text-sky-300">實驗參數與顯示設定</span>
+            <button onclick="toggleSettingsModal()" class="text-xs font-bold text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-800">關閉 ✕</button>
+        </div>
+
+        <!-- 文字大小調整 -->
+        <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-200">介面文字大小</span>
+                <span id="font-scale-val" class="text-xs font-mono font-bold text-sky-400">112% (預設)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="changeFontScale(-1)" class="btn-tactile flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-1.5 text-xs font-bold text-slate-200">A- 縮小</button>
+                <button onclick="resetFontScale()" class="btn-tactile px-3 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-1.5 text-xs font-bold text-slate-300">預設</button>
+                <button onclick="changeFontScale(1)" class="btn-tactile flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-1.5 text-xs font-bold text-slate-200">A+ 放大</button>
+            </div>
+        </div>
+
+        <!-- 原有環境開關功能整合 -->
+        <div class="space-y-2 pt-2 border-t border-slate-800">
+            <div class="text-xs font-bold text-slate-400">環境與圖層開關</div>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="rain-btn" onclick="toggleAreaRain()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs font-bold px-2.5 py-2 rounded-xl">
+                    整片下雨：關
+                </button>
+                <button id="collapse-btn" onclick="toggleSlopeCollapse()" class="btn-tactile bg-amber-700 hover:bg-amber-600 text-white border border-amber-400 text-xs font-bold px-2.5 py-2 rounded-xl shadow">
+                    土堆坍塌：開
+                </button>
+                <button id="contour-btn" onclick="toggleContourLines()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs font-bold px-2.5 py-2 rounded-xl">
+                    等高線：關
+                </button>
+                <button id="labels-btn" onclick="toggle3DLabels()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 text-xs font-bold px-2.5 py-2 rounded-xl">
+                    地貌標示：開
+                </button>
+            </div>
+        </div>
+
+        <!-- 物理模擬參數滑桿 -->
+        <div class="space-y-3 pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-400">物理模擬參數調整</span>
+                <button onclick="resetSimParams()" class="text-[11px] font-bold text-amber-400 hover:text-amber-300 underline">恢復預設參數</button>
+            </div>
+
+            <!-- 流水作用力 -->
+            <div class="space-y-1">
+                <div class="flex justify-between text-xs">
+                    <span class="font-bold text-slate-200">流水作用力 (侵蝕與搬運強度)</span>
+                    <span id="param-stream-val" class="font-mono text-sky-400 font-bold">1.0x</span>
+                </div>
+                <input id="slider-stream" type="range" min="0.2" max="2.5" step="0.1" value="1.0" oninput="updateSimParam('streamForce', this.value)" class="w-full accent-sky-500 cursor-pointer">
+            </div>
+
+            <!-- 土壤硬度 -->
+            <div class="space-y-1">
+                <div class="flex justify-between text-xs">
+                    <span class="font-bold text-slate-200">土壤硬度 (抗侵蝕能力)</span>
+                    <span id="param-hardness-val" class="font-mono text-amber-400 font-bold">1.0x</span>
+                </div>
+                <input id="slider-hardness" type="range" min="0.3" max="3.0" step="0.1" value="1.0" oninput="updateSimParam('soilHardness', this.value)" class="w-full accent-amber-500 cursor-pointer">
+            </div>
+
+            <!-- 澆水範圍 -->
+            <div class="space-y-1">
+                <div class="flex justify-between text-xs">
+                    <span class="font-bold text-slate-200">澆水範圍 (噴頭水柱半徑)</span>
+                    <span id="param-radius-val" class="font-mono text-cyan-400 font-bold">0.56 m</span>
+                </div>
+                <input id="slider-radius" type="range" min="0.25" max="1.40" step="0.05" value="0.56" oninput="updateSimParam('nozzleRadius', this.value)" class="w-full accent-cyan-500 cursor-pointer">
+            </div>
+
+            <!-- 土堆坍塌程度 -->
+            <div class="space-y-1">
+                <div class="flex justify-between text-xs">
+                    <span class="font-bold text-slate-200">土堆坍塌程度 (邊坡滑落速率)</span>
+                    <span id="param-collapse-val" class="font-mono text-rose-400 font-bold">1.0x</span>
+                </div>
+                <input id="slider-collapse" type="range" min="0.2" max="2.5" step="0.1" value="1.0" oninput="updateSimParam('collapseIntensity', this.value)" class="w-full accent-rose-500 cursor-pointer">
+            </div>
+
+            <!-- 整片降雨強度 -->
+            <div class="space-y-1">
+                <div class="flex justify-between text-xs">
+                    <span class="font-bold text-slate-200">整片下雨強度</span>
+                    <span id="param-rain-val" class="font-mono text-indigo-400 font-bold">1.0x</span>
+                </div>
+                <input id="slider-rain" type="range" min="0.3" max="2.5" step="0.1" value="1.0" oninput="updateSimParam('rainMultiplier', this.value)" class="w-full accent-indigo-500 cursor-pointer">
+            </div>
+        </div>
+    </div>
+
+    <!-- 主實驗工作區 -->
+    <div class="flex-1 flex flex-col md:flex-row relative overflow-hidden">
+        
+        <!-- 左側 / 底部可完整折疊實驗操作與物質補給面板 -->
+        <aside id="control-drawer" class="bg-slate-900/95 border-t md:border-t-0 md:border-r border-slate-700/80 md:w-64 flex flex-col z-10 order-2 md:order-1 shrink-0 transition-all duration-200">
+            <button id="drawer-toggle-btn" onclick="toggleControlDrawer()" class="w-full px-3 py-2 bg-slate-800/95 hover:bg-slate-700/90 border-b border-slate-700/80 flex items-center justify-between text-xs font-bold text-slate-300 shrink-0 gap-1">
+                <span id="drawer-title-text" class="truncate">地質實驗操作與物質</span>
+                <span id="drawer-toggle-text" class="text-sky-400 shrink-0">收合 ▼</span>
+            </button>
+
+            <div id="drawer-content" class="p-2.5 md:p-3 flex md:flex-col gap-2 overflow-x-auto md:overflow-y-auto no-scrollbar max-h-44 md:max-h-full">
+                <!-- 快捷澆水位置移動 -->
+                <div class="flex md:flex-col gap-1.5 shrink-0 min-w-[205px] md:min-w-0">
+                    <div class="text-[11px] font-bold text-slate-400 px-1">快速移動澆水位置</div>
+                    <button onclick="moveNozzleTo('summit')" class="btn-tactile bg-sky-950/90 hover:bg-sky-900 border border-sky-500/60 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-sky-600/30 border border-sky-400 flex items-center justify-center text-sky-300 font-black text-xs shrink-0">堤</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">對準條狀土堤頂端</div>
+                            <div class="text-[10px] text-sky-300">同一股水分成一半沖刷兩側</div>
+                        </div>
+                    </button>
+                    <button onclick="moveNozzleTo('steep')" class="btn-tactile bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-rose-600/30 border border-rose-400 flex items-center justify-center text-rose-300 font-black text-xs shrink-0">陡</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">移至左側陡坡 (40°)</div>
+                            <div class="text-[10px] text-rose-300">水流急、下切深、沖積扇厚</div>
+                        </div>
+                    </button>
+                    <button onclick="moveNozzleTo('gentle')" class="btn-tactile bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-emerald-600/30 border border-emerald-400 flex items-center justify-center text-emerald-300 font-black text-xs shrink-0">緩</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">移至右側緩坡 (18°)</div>
+                            <div class="text-[10px] text-emerald-300">僅細泥土易被沖走，粗沙難動</div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- 灑入不同粒徑沉積物 -->
+                <div class="flex md:flex-col gap-1.5 shrink-0 min-w-[205px] md:min-w-0 md:mt-2 md:pt-2 md:border-t md:border-slate-800">
+                    <div class="text-[11px] font-bold text-slate-400 px-1">在澆水點補充不同顆粒</div>
+                    <button onclick="sprinkleMaterial('gravel')" class="btn-tactile bg-slate-800/90 hover:bg-slate-700 border border-slate-600 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-stone-500 border border-stone-300 flex items-center justify-center text-[10px] font-black text-white shrink-0">礫石</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">撒入礫石 (大顆粒)</div>
+                            <div class="text-[10px] text-slate-400">極難被沖走，保護下方土壤</div>
+                        </div>
+                    </button>
+                    <button onclick="sprinkleMaterial('sand')" class="btn-tactile bg-slate-800/90 hover:bg-slate-700 border border-slate-600 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-amber-400 border border-amber-200 flex items-center justify-center text-[10px] font-black text-slate-900 shrink-0">粗沙</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">補充粗沙 (中顆粒)</div>
+                            <div class="text-[10px] text-slate-400">需強水流才搬動，坡腳就地堆積</div>
+                        </div>
+                    </button>
+                    <button onclick="sprinkleMaterial('soil')" class="btn-tactile bg-slate-800/90 hover:bg-slate-700 border border-slate-600 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-amber-950 border border-amber-600 flex items-center justify-center text-[10px] font-black text-amber-100 shrink-0">泥土</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">補充細泥土 (小顆粒)</div>
+                            <div class="text-[10px] text-slate-400">最輕最易被沖走，遠距帶至邊緣</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 中央 3D 沙箱模擬畫布 -->
+        <main id="canvas-container" class="flex-1 relative order-1 md:order-2 overflow-hidden bg-slate-950">
+            <canvas id="erosion-canvas" class="block w-full h-full"></canvas>
+
+            <!-- 左上角操作與圖例提示 -->
+            <div class="absolute top-3 left-3 bg-slate-900/85 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-2 text-[11px] text-slate-200 pointer-events-none space-y-1 hidden sm:block">
+                <div class="font-bold text-sky-300">沿條狀土堤拖曳藍色噴頭 · 拖曳空白處旋轉 3D 視角</div>
+                <div class="flex items-center gap-3 text-[10px] text-slate-300">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-stone-400 inline-block"></span>礫石 (原地抗侵蝕)</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>粗沙 (坡腳近距沖積扇)</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-950 border border-amber-500/60 inline-block"></span>細泥土 (最輕・遠距至平台邊緣)</span>
+                </div>
+            </div>
+
+            <!-- 左下角浮水印 -->
+            <div class="absolute bottom-3 left-3 bg-slate-900/75 backdrop-blur-sm border border-slate-700/70 rounded-xl px-3 py-1.5 pointer-events-none z-10 select-none">
+                <div class="text-xs font-black tracking-wide text-slate-200">TC-Lab</div>
+                <div class="text-[10px] text-slate-400 leading-tight">本互動模擬由AI輔助生成，引用或改作請註明出處。</div>
+            </div>
+
+            <!-- 右下角即時侵蝕、搬運與堆積觀測報告卡 (可完整收合為精巧膠囊) -->
+            <div id="info-card" class="absolute bottom-3 right-3 bg-slate-950/95 backdrop-blur-md border border-slate-700/90 text-slate-100 rounded-2xl w-[285px] md:w-[355px] shadow-2xl transition-all z-10 overflow-hidden">
+                <button onclick="toggleInfoCard()" class="w-full px-3.5 py-2 bg-slate-900 hover:bg-slate-800 flex items-center justify-between gap-2 text-left">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="font-bold text-xs md:text-sm text-sky-400 truncate" id="zone-title">條狀土堤頂端 (兩側等量分流)</span>
+                        <span id="erosion-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-950 border border-sky-400 text-sky-300 shrink-0">粒徑分選模擬</span>
+                    </div>
+                    <span id="info-card-toggle-text" class="text-[11px] font-bold text-slate-400 shrink-0">收合 ▼</span>
+                </button>
+
+                <div id="info-card-body" class="px-3.5 py-2.5 border-t border-slate-700/70">
+                    <div class="text-xs text-slate-300 leading-relaxed" id="phenomenon-desc">
+                        顆粒大小決定搬運命運：<span class="text-amber-300 font-bold">粗沙</span>較重，一離開坡面就堆積在坡腳形成金黃色沖積扇；<span class="text-amber-500 font-bold">細泥土</span>最輕，隨泥水一路衝到平台最外緣才沉積！
+                    </div>
+
+                    <div class="mt-2 pt-2 border-t border-slate-700/80 text-[11px] font-mono space-y-1">
+                        <div class="flex justify-between text-rose-300">
+                            <span>左陡坡 / 右緩坡最大下切深度：</span>
+                            <span id="cut-depth-val">0.0 / 0.0 cm</span>
+                        </div>
+                        <div class="flex justify-between text-amber-300">
+                            <span>坡腳粗沙沖積扇厚度 (左/右)：</span>
+                            <span id="deposit-val">0.0 / 0.0 cm</span>
+                        </div>
+                        <div class="flex justify-between text-orange-300">
+                            <span>平均搬運距離 (粗沙 vs 細泥土)：</span>
+                            <span id="distance-compare-val">近距 vs 遠距</span>
+                        </div>
+                        <div class="flex justify-between text-emerald-300">
+                            <span>總侵蝕量 vs. 總堆積量 (守恆)：</span>
+                            <span id="mass-balance-val">0.0 vs 0.0 L</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 頂部短提示膠囊 -->
+    <div id="toast-msg" class="fixed top-14 left-1/2 -translate-x-1/2 bg-slate-900/95 text-white border border-sky-400/80 px-4 py-1.5 rounded-full shadow-2xl text-xs md:text-sm font-bold opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 3D 流水侵蝕、搬運與堆積作用模擬實驗室
+         * 地形：長條狀非對稱土堤 (Embankment Ridge)，堤頂 X = 0 沿 Z 軸延伸
+         *       左側為陡坡 (~40°)、右側為緩坡 (~18°)，外側連接廣闊微傾沖積平原直達邊緣
+         * 物理：嚴格質量守恆 + 慢速清晰觀察模式 + 沖積平原自然河道下切與再搬運
+         * ============================================================================
+         */
+
+        const container = document.getElementById('canvas-container');
+        const canvas = document.getElementById('erosion-canvas');
+
+        // 網格解析度與擴大沙箱尺寸 (進一步擴大沖積平原空間，讓河道能充分延伸發展)
+        const NX = 148;
+        const NZ = 92;
+        const BOX_W = 28.0;
+        const BOX_D = 17.2;
+        const DX = BOX_W / (NX - 1);
+        const DZ = BOX_D / (NZ - 1);
+
+        // 地層與水中懸浮搬運量陣列 (質量守恆追蹤)
+        const gridCount = NX * NZ;
+        let initHeight = new Float32Array(gridCount);
+        let initSandLayer = new Float32Array(gridCount);
+        let initSoilLayer = new Float32Array(gridCount);
+        let soilLayer = new Float32Array(gridCount);     // 地表細泥土厚度 (深咖啡色)
+        let sandLayer = new Float32Array(gridCount);     // 地表粗沙厚度 (鮮明金黃色)
+        let gravelLayer = new Float32Array(gridCount);   // 礫石覆蓋護面
+        let waterDepth = new Float32Array(gridCount);    // 地表流水深度
+        let suspendedSoil = new Float32Array(gridCount); // 水流正在搬運中的細泥土量
+        let suspendedSand = new Float32Array(gridCount); // 水流正在搬運中的粗沙量
+        let flowDirX = new Float32Array(gridCount);      // 水流慣性方向向量 X (用於曲流凹岸侵蝕)
+        let flowDirZ = new Float32Array(gridCount);      // 水流慣性方向向量 Z
+
+        // 3D 實體顆粒與水體物件
+        let pebbleObjects = [];
+        let sedimentGrains = [];
+        let waterDrops = [];
+        let downstreamPondMesh;
+        const POND_WATER_LEVEL = 0.135; // 湖盆基準水位 (用於入水口三角洲沉積判定)
+        let pondTurbidity = 0.0;
+
+        // 實驗控制狀態
+        let flowLevel = 2; // 0: 停水, 1: 細雨, 2: 流水, 3: 暴雨
+        let enableAreaRain = false; // 整片下雨開關
+        let enableSlopeCollapse = true; // 自然休止角邊坡坍塌開關
+        let showContourLines = false;
+        let show3DLabels = true;
+        let isDrawerCollapsed = false;
+        let isInfoCardCollapsed = false;
+
+        // 可調整物理與介面參數 (預設為原始模擬數值，預設字體大小已放大至 18px)
+        const DEFAULT_SIM_PARAMS = {
+            streamForce: 1.0,
+            soilHardness: 1.0,
+            nozzleRadius: 0.56,
+            collapseIntensity: 1.0,
+            rainMultiplier: 1.0
+        };
+        let simParams = { ...DEFAULT_SIM_PARAMS };
+        let currentRootFontSize = 18;
+
+        // Three.js 核心物件
+        let scene, camera, renderer, raycaster;
+        let terrainMesh, terrainGeo, terrainShaderUniforms;
+        let terrainSkirtMesh, terrainSkirtGeo;
+        let nozzleGroup, nozzleRing;
+        let dragPlane;
+        let labelSprites = [];
+
+        // 澆水噴頭位置
+        let nozzlePos = new THREE.Vector3(0.0, 5.85, 0.0);
+
+        // 相機軌道與觸控互動狀態 (配合擴大後的沙盤適度拉遠初始視距)
+        let camSpherical = { radius: 25.5, theta: 0.0, phi: 0.78 };
+        let camTarget = new THREE.Vector3(0, 0.9, 0.0);
+        let activePointers = new Map();
+        let isDraggingNozzle = false;
+        let dragOffset = new THREE.Vector3();
+        let isOrbiting = false;
+        let lastOrbitPos = { x: 0, y: 0 };
+        let initialPinchDist = 0;
+        let initialPinchRadius = 25.5;
+
+        // 音效合成器
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            if (type === 'tap') {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(480, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.06);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            } else if (type === 'sprinkle') {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.linearRampToValueAtTime(340, now + 0.12);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 2200);
+        }
+
+        // ============================================================================
+        // 1. 初始化 3D 場景、沙箱、地形網格與澆水噴頭
+        // ============================================================================
+        function initThreeScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b1120);
+            scene.fog = new THREE.FogExp2(0x0b1120, 0.014);
+
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
+            updateCameraTransform();
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+
+            raycaster = new THREE.Raycaster();
+
+            // 燈光系統
+            const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.74);
+            scene.add(hemiLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.38);
+            sunLight.position.set(8, 17, 10);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 2;
+            sunLight.shadow.camera.far = 42;
+            const d = 16.5;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+
+            const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+            fillLight.position.set(-10, 8, -8);
+            scene.add(fillLight);
+
+            // 實驗桌底板
+            const deskGeo = new THREE.BoxGeometry(44, 0.6, 32);
+            const deskMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+            const deskMesh = new THREE.Mesh(deskGeo, deskMat);
+            deskMesh.position.set(0, -0.35, 0);
+            deskMesh.receiveShadow = true;
+            scene.add(deskMesh);
+
+            buildSandboxFrame();
+
+            // 高解析度動態地形網格
+            terrainGeo = new THREE.PlaneGeometry(BOX_W, BOX_D, NX - 1, NZ - 1);
+            terrainGeo.rotateX(-Math.PI / 2);
+            const count = terrainGeo.attributes.position.count;
+            const colors = new Float32Array(count * 3);
+            terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const terrainMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.82,
+                metalness: 0.04,
+                flatShading: false
+            });
+
+            // 注入 GPU 像素級高解析度等高線著色器
+            terrainShaderUniforms = {
+                uShowContours: { value: 0.0 },
+                uContourInterval: { value: 0.075 }
+            };
+            terrainMat.onBeforeCompile = function (shader) {
+                shader.uniforms.uShowContours = terrainShaderUniforms.uShowContours;
+                shader.uniforms.uContourInterval = terrainShaderUniforms.uContourInterval;
+
+                shader.vertexShader = shader.vertexShader
+                    .replace('#include <common>', `#include <common>\nvarying float vGroundHeight;`)
+                    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGroundHeight = position.y;`);
+
+                shader.fragmentShader = shader.fragmentShader
+                    .replace(
+                        '#include <common>',
+                        `#include <common>
+                        varying float vGroundHeight;
+                        uniform float uShowContours;
+                        uniform float uContourInterval;`
+                    )
+                    .replace(
+                        '#include <color_fragment>',
+                        `#include <color_fragment>
+                        if (uShowContours > 0.5) {
+                            float h = max(0.0, vGroundHeight - 0.06);
+                            float scaled = h / uContourInterval;
+                            float distToLine = abs(fract(scaled - 0.5) - 0.5);
+                            float fw = max(0.0012, fwidth(scaled) * 1.15);
+
+                            float levelIdx = floor(scaled + 0.5);
+                            bool isMajor = mod(levelIdx, 5.0) < 0.5;
+                            float thickness = isMajor ? 1.50 : 0.82;
+                            float lineAlpha = 1.0 - smoothstep(fw * (thickness - 0.55), fw * (thickness + 0.55), distToLine);
+
+                            vec3 contourCol = isMajor ? vec3(1.0, 0.98, 0.85) : vec3(0.04, 0.07, 0.14);
+                            diffuseColor.rgb = mix(diffuseColor.rgb, contourCol, lineAlpha * (isMajor ? 0.90 : 0.68));
+                        }`
+                    );
+            };
+
+            terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+            terrainMesh.castShadow = true;
+            terrainMesh.receiveShadow = true;
+            scene.add(terrainMesh);
+
+            // 四周動態地質剖面側壁（封閉土堤前後左右邊緣，避免側面懸空破圖）
+            buildTerrainSkirt();
+
+            // 下游邊緣集水淺水層
+            const pondGeo = new THREE.PlaneGeometry(BOX_W - 0.2, BOX_D - 0.2);
+            pondGeo.rotateX(-Math.PI / 2);
+            const pondMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.58,
+                roughness: 0.12,
+                metalness: 0.1
+            });
+            downstreamPondMesh = new THREE.Mesh(pondGeo, pondMat);
+            downstreamPondMesh.position.set(0, POND_WATER_LEVEL, 0);
+            downstreamPondMesh.receiveShadow = true;
+            scene.add(downstreamPondMesh);
+
+            // 可拖曳的 3D 澆水噴頭
+            nozzleGroup = buildNozzle3D(0x0284c7, '拖曳澆水噴頭');
+            nozzleGroup.position.copy(nozzlePos);
+            scene.add(nozzleGroup);
+
+            // 地面水流落點瞄準光圈 (放大範圍圈圈尺寸)
+            const aimGeo = new THREE.RingGeometry(0.62, 0.85, 36);
+            aimGeo.rotateX(-Math.PI / 2);
+            const aimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+            nozzleRing = new THREE.Mesh(aimGeo, aimMat);
+            scene.add(nozzleRing);
+
+            createAll3DLabels();
+            dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -5.85);
+
+            // 建立長條狀土堤
+            resetTerrain(true);
+        }
+
+        function buildTerrainSkirt() {
+            const perimSegments = 2 * (NX - 1) + 2 * (NZ - 1);
+            const vertCount = perimSegments * 4;
+            const positions = new Float32Array(vertCount * 3);
+            const colors = new Float32Array(vertCount * 3);
+            const indices = [];
+
+            for (let s = 0; s < perimSegments; s++) {
+                const base = s * 4;
+                indices.push(base, base + 1, base + 2);
+                indices.push(base + 1, base + 3, base + 2);
+            }
+
+            terrainSkirtGeo = new THREE.BufferGeometry();
+            terrainSkirtGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            terrainSkirtGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            terrainSkirtGeo.setIndex(indices);
+
+            const skirtMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.9,
+                metalness: 0.03,
+                side: THREE.DoubleSide
+            });
+
+            terrainSkirtMesh = new THREE.Mesh(terrainSkirtGeo, skirtMat);
+            terrainSkirtMesh.castShadow = true;
+            terrainSkirtMesh.receiveShadow = true;
+            scene.add(terrainSkirtMesh);
+        }
+
+        function updateTerrainSkirt() {
+            if (!terrainSkirtGeo) return;
+            const posAttr = terrainSkirtGeo.attributes.position;
+            const colAttr = terrainSkirtGeo.attributes.color;
+            const bottomY = 0.06;
+
+            const cTopSoil = new THREE.Color(0x6b3e21);
+            const cTopSand = new THREE.Color(0xd99b42);
+            const cSubStrata = new THREE.Color(0x3a2112);
+
+            let vPtr = 0;
+            const writeQuad = (x0, z0, idx0, x1, z1, idx1) => {
+                const topY0 = 0.06 + soilLayer[idx0] + sandLayer[idx0];
+                const topY1 = 0.06 + soilLayer[idx1] + sandLayer[idx1];
+
+                const sum0 = soilLayer[idx0] + sandLayer[idx0] + 1e-5;
+                const c0 = cTopSoil.clone().lerp(cTopSand, sandLayer[idx0] / sum0);
+                const sum1 = soilLayer[idx1] + sandLayer[idx1] + 1e-5;
+                const c1 = cTopSoil.clone().lerp(cTopSand, sandLayer[idx1] / sum1);
+
+                // 上邊界兩點 (貼齊地表)
+                posAttr.setXYZ(vPtr, x0, topY0, z0);
+                colAttr.setXYZ(vPtr, c0.r, c0.g, c0.b);
+                vPtr++;
+
+                posAttr.setXYZ(vPtr, x1, topY1, z1);
+                colAttr.setXYZ(vPtr, c1.r, c1.g, c1.b);
+                vPtr++;
+
+                // 下邊界兩點 (貼齊沙盤底座，呈現深色底層剖面)
+                posAttr.setXYZ(vPtr, x0, bottomY, z0);
+                colAttr.setXYZ(vPtr, cSubStrata.r, cSubStrata.g, cSubStrata.b);
+                vPtr++;
+
+                posAttr.setXYZ(vPtr, x1, bottomY, z1);
+                colAttr.setXYZ(vPtr, cSubStrata.r, cSubStrata.g, cSubStrata.b);
+                vPtr++;
+            };
+
+            // 前側邊界 (j = NZ - 1, z = +BOX_D / 2)
+            const zFront = BOX_D / 2;
+            const jFront = NZ - 1;
+            for (let i = 0; i < NX - 1; i++) {
+                const x0 = -BOX_W / 2 + i * DX;
+                const x1 = -BOX_W / 2 + (i + 1) * DX;
+                writeQuad(x0, zFront, jFront * NX + i, x1, zFront, jFront * NX + (i + 1));
+            }
+
+            // 後側邊界 (j = 0, z = -BOX_D / 2)
+            const zBack = -BOX_D / 2;
+            for (let i = NX - 1; i > 0; i--) {
+                const x0 = -BOX_W / 2 + i * DX;
+                const x1 = -BOX_W / 2 + (i - 1) * DX;
+                writeQuad(x0, zBack, i, x1, zBack, i - 1);
+            }
+
+            // 左側邊界 (i = 0, x = -BOX_W / 2)
+            const xLeft = -BOX_W / 2;
+            for (let j = 0; j < NZ - 1; j++) {
+                const z0 = -BOX_D / 2 + j * DZ;
+                const z1 = -BOX_D / 2 + (j + 1) * DZ;
+                writeQuad(xLeft, z0, j * NX, xLeft, z1, (j + 1) * NX);
+            }
+
+            // 右側邊界 (i = NX - 1, x = +BOX_W / 2)
+            const xRight = BOX_W / 2;
+            const iRight = NX - 1;
+            for (let j = NZ - 1; j > 0; j--) {
+                const z0 = -BOX_D / 2 + j * DZ;
+                const z1 = -BOX_D / 2 + (j - 1) * DZ;
+                writeQuad(xRight, z0, j * NX + iRight, xRight, z1, (j - 1) * NX + iRight);
+            }
+
+            posAttr.needsUpdate = true;
+            colAttr.needsUpdate = true;
+            terrainSkirtGeo.computeVertexNormals();
+        }
+
+        function buildSandboxFrame() {
+            const baseGeo = new THREE.BoxGeometry(BOX_W + 0.5, 0.24, BOX_D + 0.5);
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+            const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+            baseMesh.position.set(0, 0.04, 0);
+            baseMesh.receiveShadow = true;
+            scene.add(baseMesh);
+
+            const glassMat = new THREE.MeshStandardMaterial({
+                color: 0x94a3b8,
+                transparent: true,
+                opacity: 0.22,
+                roughness: 0.15,
+                metalness: 0.1
+            });
+            const wallH = 1.65;
+            const walls = [
+                { w: BOX_W + 0.3, h: wallH, d: 0.14, x: 0, y: wallH / 2, z: -BOX_D / 2 - 0.1 },
+                { w: BOX_W + 0.3, h: wallH * 0.45, d: 0.14, x: 0, y: wallH * 0.225, z: BOX_D / 2 + 0.1 },
+                { w: 0.14, h: wallH, d: BOX_D + 0.3, x: -BOX_W / 2 - 0.1, y: wallH / 2, z: 0 },
+                { w: 0.14, h: wallH, d: BOX_D + 0.3, x: BOX_W / 2 + 0.1, y: wallH / 2, z: 0 }
+            ];
+            walls.forEach(cfg => {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, cfg.h, cfg.d), glassMat);
+                m.position.set(cfg.x, cfg.y, cfg.z);
+                scene.add(m);
+            });
+        }
+
+        function buildNozzle3D(accentHex, labelText) {
+            const group = new THREE.Group();
+
+            const bodyGeo = new THREE.CylinderGeometry(0.28, 0.24, 0.72, 20);
+            bodyGeo.rotateX(Math.PI / 2.6);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3, metalness: 0.4 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.castShadow = true;
+            body.userData.isNozzle = true;
+            group.add(body);
+
+            const headGeo = new THREE.CylinderGeometry(0.36, 0.22, 0.28, 20);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.8 });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.set(0, -0.26, 0.16);
+            head.castShadow = true;
+            head.userData.isNozzle = true;
+            group.add(head);
+
+            const hitGeo = new THREE.SphereGeometry(0.85, 12, 12);
+            const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+            const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+            hitMesh.userData.isNozzle = true;
+            group.add(hitMesh);
+
+            const sprite = createTextSprite(labelText, 'rgba(15, 23, 42, 0.88)', '#7dd3fc');
+            sprite.position.set(0, 0.68, 0);
+            group.add(sprite);
+
+            return group;
+        }
+
+        function createTextSprite(text, bgColor, textColor) {
+            const c = document.createElement('canvas');
+            c.width = 360;
+            c.height = 60;
+            const g = c.getContext('2d');
+            g.fillStyle = bgColor;
+            g.beginPath();
+            g.roundRect(10, 8, 340, 44, 22);
+            g.fill();
+            g.strokeStyle = 'rgba(255,255,255,0.35)';
+            g.lineWidth = 2;
+            g.stroke();
+
+            g.fillStyle = textColor;
+            g.font = 'bold 21px "Noto Sans TC", sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText(text, 180, 31);
+
+            const tex = new THREE.CanvasTexture(c);
+            const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+            const sp = new THREE.Sprite(mat);
+            sp.scale.set(2.4, 0.4, 1);
+            return sp;
+        }
+
+        function createAll3DLabels() {
+            const summitLbl = createTextSprite('條狀土堤頂端 (水分成兩半)', 'rgba(2, 132, 199, 0.92)', '#e0f2fe');
+            summitLbl.position.set(0, 4.85, -4.6);
+            summitLbl.scale.set(2.9, 0.44, 1);
+            scene.add(summitLbl);
+
+            const steepLbl = createTextSprite('左側陡坡 (~40°)', 'rgba(159, 18, 57, 0.88)', '#ffe4e6');
+            steepLbl.position.set(-2.6, 3.05, -3.6);
+            scene.add(steepLbl);
+
+            const gentleLbl = createTextSprite('右側緩坡 (~18°)', 'rgba(6, 95, 70, 0.88)', '#d1fae5');
+            gentleLbl.position.set(3.8, 2.75, -3.6);
+            scene.add(gentleLbl);
+
+            const leftFanLbl = createTextSprite('坡腳粗沙沖積扇 (河道分流推進)', 'rgba(120, 53, 15, 0.92)', '#fde68a');
+            leftFanLbl.position.set(-6.5, 0.85, 3.1);
+            leftFanLbl.scale.set(3.1, 0.42, 1);
+            scene.add(leftFanLbl);
+
+            const edgeMudLbl = createTextSprite('沖積平原外緣細泥土堆積帶', 'rgba(45, 20, 8, 0.94)', '#fed7aa');
+            edgeMudLbl.position.set(-11.4, 0.65, -2.0);
+            edgeMudLbl.scale.set(3.1, 0.42, 1);
+            scene.add(edgeMudLbl);
+
+            labelSprites = [summitLbl, steepLbl, gentleLbl, leftFanLbl, edgeMudLbl];
+        }
+
+        function updateCameraTransform() {
+            const sinPhi = Math.sin(camSpherical.phi);
+            camera.position.set(
+                camTarget.x + camSpherical.radius * sinPhi * Math.sin(camSpherical.theta),
+                camTarget.y + camSpherical.radius * Math.cos(camSpherical.phi),
+                camTarget.z + camSpherical.radius * sinPhi * Math.cos(camSpherical.theta)
+            );
+            camera.lookAt(camTarget);
+        }
+
+        function resetCameraView() {
+            camSpherical = { radius: 25.5, theta: 0.0, phi: 0.78 };
+            updateCameraTransform();
+            playSound('tap');
+        }
+
+        // ============================================================================
+        // 2. 重塑「條狀非對稱土堤」與廣闊沖積平原地貌
+        // ============================================================================
+        function resetTerrain(silent = false) {
+            pebbleObjects.forEach(p => scene.remove(p.mesh));
+            pebbleObjects = [];
+            sedimentGrains.forEach(g => scene.remove(g.mesh));
+            sedimentGrains = [];
+            waterDrops.forEach(w => scene.remove(w.mesh));
+            waterDrops = [];
+            pondTurbidity = 0.0;
+
+            for (let j = 0; j < NZ; j++) {
+                const z = -BOX_D / 2 + j * DZ;
+                for (let i = 0; i < NX; i++) {
+                    const x = -BOX_W / 2 + i * DX;
+                    const idx = j * NX + i;
+
+                    const peakH = 4.25;
+                    const plainTopH = 0.36;
+                    const plainEdgeH = 0.08;
+
+                    // 從山腳向廣闊沖積平原外緣微傾，提供河道自然發育的坡度與厚實可侵蝕底土
+                    const distFromCenterRatio = Math.min(1.0, Math.max(0, (Math.abs(x) - 3.6) / (BOX_W / 2 - 3.6)));
+                    const plainH = plainTopH - (plainTopH - plainEdgeH) * distFromCenterRatio;
+
+                    // 讓條狀土堤沿 Z 軸全寬切齊沙盤前後壁，避免土堆坍塌時向前後兩端外擴移動
+                    const zEnvelope = 1.0;
+
+                    let xProfile = 0;
+                    const crestHalfW = 0.25;
+                    if (Math.abs(x) <= crestHalfW) {
+                        xProfile = 1.0 - 0.015 * Math.pow(Math.abs(x) / crestHalfW, 2);
+                    } else if (x < -crestHalfW) {
+                        const normLeft = Math.min(1.0, (Math.abs(x) - crestHalfW) / 3.55);
+                        xProfile = Math.pow(1 - normLeft, 1.32);
+                    } else {
+                        const normRight = Math.min(1.0, (x - crestHalfW) / 7.35);
+                        xProfile = Math.pow(1 - normRight, 1.28);
+                    }
+
+                    const baseH = plainH + (peakH - plainH) * xProfile * zEnvelope;
+                    // 加入細微天然地表起伏，幫助沖積平原上的集中水流自然匯流蜿蜒成河道
+                    const microNoise = (Math.sin(x * 1.7 + z * 1.4) * 0.024) + (Math.cos(x * 3.0 - z * 2.2) * 0.016);
+                    const totalH = Math.max(plainEdgeH, baseH + microNoise);
+
+                    const onEmbankment = (baseH - plainH) > 0.16;
+                    const gravelPatch = (onEmbankment && Math.sin(x * 1.2) * Math.cos(z * 1.1) > 0.35) ? 0.45 : 0.04;
+                    const sandRatio = THREE.MathUtils.clamp(0.46 + 0.12 * Math.sin(x * 0.8 + z * 1.0), 0.32, 0.58);
+
+                    const movableThickness = Math.max(0, totalH - 0.06);
+                    sandLayer[idx] = movableThickness * sandRatio;
+                    soilLayer[idx] = movableThickness * (1 - sandRatio);
+                    initSandLayer[idx] = sandLayer[idx];
+                    initSoilLayer[idx] = soilLayer[idx];
+                    gravelLayer[idx] = gravelPatch;
+                    waterDepth[idx] = 0;
+                    suspendedSoil[idx] = 0;
+                    suspendedSand[idx] = 0;
+                    flowDirX[idx] = 0;
+                    flowDirZ[idx] = 0;
+                    initHeight[idx] = 0.06 + soilLayer[idx] + sandLayer[idx];
+                }
+            }
+
+            spawnInitialPebbles(145);
+            syncTerrainGeometry();
+
+            if (!silent) {
+                playSound('sprinkle');
+                showToast('已重塑條狀土堤與廣闊沖積平原');
+            }
+        }
+
+        function spawnInitialPebbles(count) {
+            const pebbleGeo = new THREE.DodecahedronGeometry(0.115, 0);
+            for (let k = 0; k < count; k++) {
+                const px = -3.8 + Math.random() * 11.2;
+                const pz = -4.8 + Math.random() * 9.6;
+                const py = sampleHeightAt(px, pz);
+                if (py < 0.28) continue;
+
+                const shade = 0.42 + Math.random() * 0.26;
+                const mat = new THREE.MeshStandardMaterial({
+                    color: new THREE.Color(shade, shade * 0.96, shade * 0.9),
+                    roughness: 0.72,
+                    metalness: 0.08
+                });
+                const mesh = new THREE.Mesh(pebbleGeo, mat);
+                const scale = 0.8 + Math.random() * 0.75;
+                mesh.scale.set(scale * 1.2, scale * 0.76, scale);
+                mesh.position.set(px, py + 0.02, pz);
+                mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                scene.add(mesh);
+
+                pebbleObjects.push({
+                    mesh,
+                    vx: 0,
+                    vz: 0,
+                    size: scale
+                });
+            }
+        }
+
+        function sampleHeightAt(wx, wz) {
+            const u = THREE.MathUtils.clamp((wx + BOX_W / 2) / DX, 0, NX - 1.001);
+            const v = THREE.MathUtils.clamp((wz + BOX_D / 2) / DZ, 0, NZ - 1.001);
+            const i0 = Math.floor(u);
+            const j0 = Math.floor(v);
+            const tx = u - i0;
+            const tz = v - j0;
+
+            const h00 = 0.06 + soilLayer[j0 * NX + i0] + sandLayer[j0 * NX + i0];
+            const h10 = 0.06 + soilLayer[j0 * NX + (i0 + 1)] + sandLayer[j0 * NX + (i0 + 1)];
+            const h01 = 0.06 + soilLayer[(j0 + 1) * NX + i0] + sandLayer[(j0 + 1) * NX + i0];
+            const h11 = 0.06 + soilLayer[(j0 + 1) * NX + (i0 + 1)] + sandLayer[(j0 + 1) * NX + (i0 + 1)];
+
+            return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+        }
+
+        function sprinkleMaterial(type) {
+            const targetX = nozzlePos.x;
+            const targetZ = nozzlePos.z;
+            const radius = 1.65;
+
+            if (type === 'gravel') {
+                const pebbleGeo = new THREE.DodecahedronGeometry(0.12, 0);
+                for (let k = 0; k < 28; k++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const r = Math.random() * radius;
+                    const px = THREE.MathUtils.clamp(targetX + Math.cos(ang) * r, -BOX_W / 2 + 0.4, BOX_W / 2 - 0.4);
+                    const pz = THREE.MathUtils.clamp(targetZ + Math.sin(ang) * r, -BOX_D / 2 + 0.4, BOX_D / 2 - 0.4);
+                    const py = sampleHeightAt(px, pz);
+
+                    const shade = 0.48 + Math.random() * 0.25;
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color(shade, shade * 0.98, shade * 0.95),
+                        roughness: 0.7
+                    });
+                    const mesh = new THREE.Mesh(pebbleGeo, mat);
+                    const sc = 0.85 + Math.random() * 0.75;
+                    mesh.scale.set(sc * 1.15, sc * 0.75, sc);
+                    mesh.position.set(px, py + 0.03, pz);
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                    scene.add(mesh);
+                    pebbleObjects.push({ mesh, vx: 0, vz: 0, size: sc });
+
+                    const gi = Math.round((px + BOX_W / 2) / DX);
+                    const gj = Math.round((pz + BOX_D / 2) / DZ);
+                    if (gi >= 0 && gi < NX && gj >= 0 && gj < NZ) {
+                        gravelLayer[gj * NX + gi] = Math.min(1.0, gravelLayer[gj * NX + gi] + 0.55);
+                    }
+                }
+                showToast('已撒入大顆粒「礫石」，極難被沖走並能保護下方土壤！');
+            } else {
+                for (let j = 0; j < NZ; j++) {
+                    const z = -BOX_D / 2 + j * DZ;
+                    for (let i = 0; i < NX; i++) {
+                        const x = -BOX_W / 2 + i * DX;
+                        const d = Math.hypot(x - targetX, z - targetZ);
+                        if (d < radius) {
+                            const falloff = Math.cos((d / radius) * (Math.PI / 2));
+                            const idx = j * NX + i;
+                            if (type === 'sand') {
+                                sandLayer[idx] += 0.30 * falloff;
+                                initSandLayer[idx] += 0.30 * falloff;
+                                initHeight[idx] += 0.30 * falloff;
+                            } else {
+                                soilLayer[idx] += 0.30 * falloff;
+                                initSoilLayer[idx] += 0.30 * falloff;
+                                initHeight[idx] += 0.30 * falloff;
+                            }
+                        }
+                    }
+                }
+                syncTerrainGeometry();
+                showToast(type === 'sand' ? '已補充「粗沙」，需較強水流才搬動，並於坡腳與河岸堆積！' : '已補充「細泥土」，最輕最易被沖走，隨泥水一路帶至平台邊緣！');
+            }
+            playSound('sprinkle');
+        }
+
+        // ============================================================================
+        // 3. 嚴格質量守恆 + 漸進式易觀察侵蝕 + 山腳與沖積平原自然河道發育引擎
+        // ============================================================================
+        function stepErosionPhysics() {
+            for (let k = 0; k < gridCount; k++) {
+                waterDepth[k] *= 0.988;
+            }
+
+            // 調整供水速率，維持充足水深驅動平原河道，同時搭配溫和侵蝕率方便肉眼從容觀察
+            const flowRates = [0, 0.015, 0.032, 0.065];
+            const rate = flowRates[flowLevel];
+
+            if (rate > 0) {
+                injectWaterAt(nozzlePos.x, nozzlePos.z, rate);
+            }
+            if (enableAreaRain) {
+                injectAreaRain();
+            }
+
+            const nextWater = new Float32Array(waterDepth);
+            const nextSuspSoil = new Float32Array(suspendedSoil);
+            const nextSuspSand = new Float32Array(suspendedSand);
+            const nextFlowDirX = new Float32Array(gridCount);
+            const nextFlowDirZ = new Float32Array(gridCount);
+
+            for (let j = 2; j < NZ - 2; j++) {
+                for (let i = 2; i < NX - 2; i++) {
+                    const idx = j * NX + i;
+                    const w = waterDepth[idx];
+                    const carrySoil = suspendedSoil[idx];
+                    const carrySand = suspendedSand[idx];
+
+                    if (w < 0.0005 && carrySoil < 1e-6 && carrySand < 1e-6) continue;
+
+                    const bedCurr = 0.06 + soilLayer[idx] + sandLayer[idx];
+                    // 【5. 入水口三角洲 Delta 效應】：檢測該格是否已進入下游靜水湖盆（水陸交界處流速驟降並堆積成三角洲）
+                    const pondSubmerge = Math.max(0, POND_WATER_LEVEL - bedCurr);
+                    const isInLakeDelta = pondSubmerge > 0.004;
+
+                    // 以「水面高程」計算水力坡度，在湖盆水域內則受靜水水面頂托而減緩
+                    const surfCurr = Math.max(bedCurr, POND_WATER_LEVEL) + w * (isInLakeDelta ? 0.35 : 0.85);
+
+                    let totalPositiveSlope = 0;
+                    let maxSlope = 0;
+                    const flowTargets = [];
+
+                    // 區分山坡（高度 > 0.42 含左側陡坡與右側緩坡，集中下切形成 V 形谷）與山腳緩平沖積平原（呈放射扇形散開）
+                    const isHillslopeZone = bedCurr > 0.42;
+                    const flowExponent = isHillslopeZone ? 3.8 : 1.05;
+
+                    // 【2. 平原曲流慣性】：獲取上一幀流經此格的慣性方向，促使河道在轉彎處產生自然蜿蜒擺動
+                    const prevVx = flowDirX[idx];
+                    const prevVz = flowDirZ[idx];
+                    const hasInertia = Math.hypot(prevVx, prevVz) > 0.05;
+
+                    for (let dj = -1; dj <= 1; dj++) {
+                        for (let di = -1; di <= 1; di++) {
+                            if (di === 0 && dj === 0) continue;
+                            const ni = i + di;
+                            const nj = j + dj;
+                            if (ni < 2 || ni > NX - 3 || nj < 2 || nj > NZ - 3) continue;
+
+                            const nIdx = nj * NX + ni;
+                            const nBed = 0.06 + soilLayer[nIdx] + sandLayer[nIdx];
+                            const surfNeighbor = Math.max(nBed, POND_WATER_LEVEL) + waterDepth[nIdx] * 0.92;
+                            const isDiag = (di !== 0 && dj !== 0);
+                            const dist = isDiag ? 1.414 : 1.0;
+                            const slope = (surfCurr - surfNeighbor) / dist;
+                            if (slope > 0.00015) {
+                                const isoFactor = isDiag ? 0.88 : 1.0;
+                                // 在緩平的沖積平原上，加入水流慣性偏折權重，讓直河道自然扭動演化成曲流
+                                let inertiaBias = 1.0;
+                                if (!isHillslopeZone && hasInertia) {
+                                    const dirAlignment = (di / dist) * prevVx + (dj / dist) * prevVz;
+                                    inertiaBias = 1.0 + Math.max(0, dirAlignment) * 0.45;
+                                }
+                                const weight = Math.pow(slope, flowExponent) * isoFactor * inertiaBias;
+                                totalPositiveSlope += weight;
+                                if (slope > maxSlope) maxSlope = slope;
+                                flowTargets.push({ di, dj, ni, nj, nIdx, weight, slope });
+                            }
+                        }
+                    }
+
+                    // 【1. 向源侵蝕（Headward Erosion）與分水嶺後退】：
+                    // 當坡面或河谷源頭形成陡峭跌水坎（上坡鄰居高出本處許多）時，源頭會向上坡崩塌並切穿分水嶺
+                    if (isHillslopeZone && w > 0.008) {
+                        for (let dj = -1; dj <= 1; dj++) {
+                            for (let di = -1; di <= 1; di++) {
+                                if (di === 0 && dj === 0) continue;
+                                const ui = i + di;
+                                const uj = j + dj;
+                                if (ui < 2 || ui > NX - 3 || uj < 2 || uj > NZ - 3) continue;
+                                const uIdx = uj * NX + ui;
+                                const uBed = 0.06 + soilLayer[uIdx] + sandLayer[uIdx];
+                                const headcutStep = uBed - bedCurr;
+                                // 上坡壁過陡時產生向源侵蝕，將分水嶺/谷頭土砂向下崩落進入水流搬運
+                                if (headcutStep > 0.16 && (soilLayer[uIdx] + sandLayer[uIdx]) > 0.04) {
+                                    const headwardRate = Math.min(0.0018, (headcutStep - 0.16) * w * 0.035);
+                                    const totalU = soilLayer[uIdx] + sandLayer[uIdx];
+                                    const uSandFrac = sandLayer[uIdx] / totalU;
+                                    const erodedHeadSand = Math.min(sandLayer[uIdx] * 0.02, headwardRate * uSandFrac);
+                                    const erodedHeadSoil = Math.min(soilLayer[uIdx] * 0.02, headwardRate * (1 - uSandFrac));
+                                    sandLayer[uIdx] -= erodedHeadSand;
+                                    soilLayer[uIdx] -= erodedHeadSoil;
+                                    nextSuspSand[idx] += erodedHeadSand;
+                                    nextSuspSoil[idx] += erodedHeadSoil;
+                                }
+                            }
+                        }
+                    }
+
+                    // 進入靜水湖盆（三角洲水域）時，水體阻力使有效搬運能量大幅衰減，迫使泥沙在河口堆積成三角洲
+                    const lakeBrake = isInLakeDelta ? Math.max(0.08, 1.0 - pondSubmerge * 18.0) : 1.0;
+                    const streamPower = w * maxSlope * 0.24 * lakeBrake * simParams.streamForce;
+                    const channelShear = Math.pow(w, 1.35) * (0.014 + maxSlope * 0.18) * lakeBrake * simParams.streamForce;
+                    const effectivePower = streamPower + channelShear;
+
+                    const netFanDeposit = Math.max(0, (sandLayer[idx] - initSandLayer[idx]) + (soilLayer[idx] - initSoilLayer[idx]));
+                    const isAlluvialFan = netFanDeposit > 0.005;
+                    const isAlluvialPlain = initHeight[idx] < 0.42;
+                    const isLooseLowland = isAlluvialFan || isAlluvialPlain;
+                    const isGentleSlope = !isLooseLowland && maxSlope < 0.36;
+                    const isActiveChannel = !isInLakeDelta && w > 0.018 && maxSlope > 0.0005;
+
+                    // 連續流體搬運能力與抗侵蝕差異模型（兼顧陡坡深切與緩坡細泥土自然沖刷搬運）
+                    const hardnessFactor = simParams.soilHardness;
+                    const sandErodeThreshold = (isLooseLowland ? 0.00007 : (isGentleSlope ? 0.00011 : 0.00018)) * hardnessFactor;
+                    const sandCapacity = isInLakeDelta
+                        ? 0.00002
+                        : (isLooseLowland
+                            ? Math.max(0, (effectivePower - 0.00005) * 1.95 + Math.max(0, w - 0.013) * 0.032)
+                            : Math.max(0, (effectivePower - 0.00010) * 1.65 + Math.max(0, w - 0.016) * 0.025));
+
+                    const soilCapacity = isInLakeDelta
+                        ? Math.max(0.0001, effectivePower * 0.65)
+                        : Math.max(0, effectivePower * 5.40 + w * 0.052);
+                    // 地表粗化保護機制（Armoring Effect）：
+                    // 剛接觸水流時表層鬆散沙土極易被沖刷；隨著累計沖刷時間拉長與沙土流失，表層礫石比例不可逆地升高形成護面，使後續侵蝕顯著趨緩
+                    const cumulativeErosion = Math.max(0, (initSandLayer[idx] - sandLayer[idx]) + (initSoilLayer[idx] - soilLayer[idx]));
+                    const effectiveGravel = isLooseLowland
+                        ? gravelLayer[idx]
+                        : Math.min(0.97, gravelLayer[idx] + cumulativeErosion * 1.45);
+                    const surfaceFreshness = isLooseLowland
+                        ? 1.0
+                        : (0.42 + 1.45 * Math.exp(-cumulativeErosion * 6.5));
+
+                    const ridgeErosionPace = ((isGentleSlope ? 0.48 : 0.38) * surfaceFreshness) / hardnessFactor;
+                    const lowlandErosionPace = 0.62 / hardnessFactor;
+
+                    // --- 階段 A：粗沙 (Sand) 的侵蝕、沿平原河道搬運、入海口三角洲與淺水區堆積 ---
+                    if (isInLakeDelta || (carrySand > sandCapacity && !isActiveChannel)) {
+                        const excessSand = isInLakeDelta ? carrySand : (carrySand - sandCapacity);
+                        const depositRatio = isInLakeDelta ? 0.52 : (w < 0.016 ? 0.32 : 0.10);
+                        const actualDep = Math.min(nextSuspSand[idx], excessSand * depositRatio);
+                        nextSuspSand[idx] -= actualDep;
+                        sandLayer[idx] += actualDep;
+                    } else if (sandLayer[idx] > 0.004 && effectivePower > sandErodeThreshold) {
+                        const armorShield = Math.max(0.06, Math.pow(1.0 - effectiveGravel, 1.45));
+                        const room = Math.max(0.0028, sandCapacity - carrySand);
+                        const looseSoilBoost = isAlluvialFan ? 2.5 : (isAlluvialPlain ? 2.0 : 1.0);
+                        const pace = isLooseLowland ? lowlandErosionPace : ridgeErosionPace;
+                        // 山坡區中心水深越集中下切越深，形成銳利 V 型谷底部
+                        const channelFocus = (1.0 + Math.min(4.6, w * 22.0)) * looseSoilBoost;
+                        const erodeSand = Math.min(
+                            sandLayer[idx] * (isLooseLowland ? 0.017 : 0.0105 * surfaceFreshness),
+                            room * 0.24,
+                            effectivePower * 0.068 * armorShield * channelFocus * pace
+                        );
+                        sandLayer[idx] -= erodeSand;
+                        nextSuspSand[idx] += erodeSand;
+                        if (!isLooseLowland && erodeSand > 0) {
+                            gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSand * 1.45);
+                        }
+
+                        if (erodeSand > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < 480) {
+                            spawnTransportedGrain(-BOX_W / 2 + i * DX, -BOX_D / 2 + j * DZ, 'sand');
+                        }
+                    }
+
+                    // --- 階段 B：細泥土 (Soil) 的侵蝕、河口三角洲前緣沉積與遠距漸進自然沉積 ---
+                    const distToBorder = Math.min(i - 2, NX - 3 - i, j - 2, NZ - 3 - j);
+                    const nearEdgeFactor = distToBorder < 8 ? (1.0 - distToBorder / 8.0) : 0.0;
+                    const isAtEdge = (i <= 3 || i >= NX - 4 || j <= 3 || j >= NZ - 4);
+                    if (isAtEdge || isInLakeDelta || (carrySoil > soilCapacity && !isActiveChannel) || flowTargets.length === 0) {
+                        const excessSoil = Math.max(0, carrySoil - soilCapacity);
+                        const depositSoil = isAtEdge
+                            ? carrySoil * 0.45
+                            : (isInLakeDelta
+                                ? carrySoil * 0.34
+                                : (flowTargets.length === 0 ? carrySoil * 0.28 : excessSoil * (0.18 + nearEdgeFactor * 0.25)));
+                        const actualDep = Math.min(nextSuspSoil[idx], depositSoil);
+                        nextSuspSoil[idx] -= actualDep;
+                        soilLayer[idx] += actualDep;
+                    } else if (soilLayer[idx] > 0.004 && effectivePower > 0.000004) {
+                        const armorShield = Math.max(0.06, Math.pow(1.0 - effectiveGravel, 1.45));
+                        const room = Math.max(0.0042, soilCapacity - carrySoil);
+                        const looseSoilBoost = isAlluvialFan ? 2.3 : (isAlluvialPlain ? 1.85 : (isGentleSlope ? 1.45 : 1.0));
+                        const pace = isLooseLowland ? lowlandErosionPace : ridgeErosionPace;
+                        const channelFocus = (1.0 + Math.min(4.2, w * 19.0)) * looseSoilBoost;
+                        const erodeSoil = Math.min(
+                            soilLayer[idx] * (isLooseLowland ? 0.021 : 0.0135 * surfaceFreshness),
+                            room * 0.26,
+                            effectivePower * 0.125 * armorShield * channelFocus * pace
+                        );
+                        soilLayer[idx] -= erodeSoil;
+                        nextSuspSoil[idx] += erodeSoil;
+                        if (!isLooseLowland && erodeSoil > 0) {
+                            gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSoil * 1.45);
+                        }
+                        pondTurbidity = Math.min(1.0, pondTurbidity + erodeSoil * 0.25);
+
+                        if (erodeSoil > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < 480) {
+                            spawnTransportedGrain(-BOX_W / 2 + i * DX, -BOX_D / 2 + j * DZ, 'soil');
+                        }
+                    }
+
+                    // --- 階段 C：多向放射扇形懸浮搬運、平原曲流凹凸岸不對稱作用、與沖積扇改道 ---
+                    if (flowTargets.length > 0 && totalPositiveSlope > 0 && !isAtEdge) {
+                        const waterTransfer = isHillslopeZone ? 0.72 : (isInLakeDelta ? 0.35 : 0.56);
+                        const sandTransfer = isHillslopeZone ? 0.66 : (isInLakeDelta ? 0.22 : 0.52);
+                        const soilTransfer = isHillslopeZone ? 0.78 : (isInLakeDelta ? 0.38 : 0.66);
+
+                        const totalMovedW = w * waterTransfer;
+                        let totalMovedSand = nextSuspSand[idx] * sandTransfer;
+                        let totalMovedSoil = nextSuspSoil[idx] * soilTransfer;
+
+                        // 計算本步平均流出方向向量（更新曲流慣性場）
+                        let outDirX = 0;
+                        let outDirZ = 0;
+                        let primaryTarget = flowTargets[0];
+                        for (let t = 0; t < flowTargets.length; t++) {
+                            const ft = flowTargets[t];
+                            const frac = ft.weight / totalPositiveSlope;
+                            const dLen = Math.hypot(ft.di, ft.dj);
+                            outDirX += (ft.di / dLen) * frac;
+                            outDirZ += (ft.dj / dLen) * frac;
+                            if (ft.weight > primaryTarget.weight) primaryTarget = ft;
+                        }
+
+                        // 【2. 平原曲流：攻擊坡（凹岸）側蝕 + 滑走坡（凸岸）堆積】
+                        if (!isHillslopeZone && !isInLakeDelta && hasInertia && w > 0.015) {
+                            // 叉積 (prevV × outV) 判斷河道轉彎方向：正負號決定哪一側是離心力衝擊的凹岸（外側）
+                            const turnCross = prevVx * outDirZ - prevVz * outDirX;
+                            if (Math.abs(turnCross) > 0.04) {
+                                const turnSign = Math.sign(turnCross);
+                                // 凹岸（攻擊坡）座標與凸岸（滑走坡）座標
+                                const outerI = Math.round(i - outDirZ * turnSign);
+                                const outerJ = Math.round(j + outDirX * turnSign);
+                                const innerI = Math.round(i + outDirZ * turnSign);
+                                const innerJ = Math.round(j - outDirX * turnSign);
+
+                                // 攻擊坡（凹岸）受離心水流側蝕掏刷
+                                if (outerI > 2 && outerI < NX - 3 && outerJ > 2 && outerJ < NZ - 3) {
+                                    const oIdx = outerJ * NX + outerI;
+                                    const bankCut = Math.min(0.0012, Math.abs(turnCross) * w * 0.018);
+                                    const cutS = Math.min(sandLayer[oIdx] * 0.015, bankCut * 0.5);
+                                    const cutM = Math.min(soilLayer[oIdx] * 0.015, bankCut * 0.5);
+                                    sandLayer[oIdx] -= cutS;
+                                    soilLayer[oIdx] -= cutM;
+                                    nextSuspSand[idx] += cutS;
+                                    nextSuspSoil[idx] += cutM;
+                                }
+
+                                // 滑走坡（凸岸）流速減慢，堆積形成內側點狀沙洲（Point Bar）
+                                if (innerI > 2 && innerI < NX - 3 && innerJ > 2 && innerJ < NZ - 3) {
+                                    const inIdx = innerJ * NX + innerI;
+                                    const barRatio = Math.min(0.18, Math.abs(turnCross) * 0.35);
+                                    const barSand = totalMovedSand * barRatio;
+                                    const barSoil = totalMovedSoil * (barRatio * 0.5);
+                                    sandLayer[inIdx] += barSand;
+                                    soilLayer[inIdx] += barSoil;
+                                    totalMovedSand -= barSand;
+                                    totalMovedSoil -= barSoil;
+                                    nextSuspSand[idx] -= barSand;
+                                    nextSuspSoil[idx] -= barSoil;
+                                }
+                            }
+                        }
+
+                        // 當水流流經沖積扇或緩平的沖積平原時，少量泥沙會向流速較慢的河道兩岸堆積形成天然堤
+                        // 【4. 沖積扇河道改道 Avulsion】：當天然堤與河床墊高後，水面高程自然超過鄰側低窪扇面，驅動河道決口左右擺盪改道
+                        if ((isAlluvialFan || maxSlope < 0.08) && !isInLakeDelta && (totalMovedSand > 1e-6 || totalMovedSoil > 1e-6)) {
+                            const dirX = primaryTarget.ni - i;
+                            const dirZ = primaryTarget.nj - j;
+                            const bankCoords = [
+                                [i - dirZ, j + dirX],
+                                [i + dirZ, j - dirX]
+                            ];
+                            const bankDepositFrac = isAlluvialFan ? 0.068 : 0.045;
+                            const bankSand = totalMovedSand * bankDepositFrac;
+                            const bankSoil = totalMovedSoil * (bankDepositFrac * 0.65);
+
+                            let depositedBankCount = 0;
+                            for (let b = 0; b < 2; b++) {
+                                const bi = bankCoords[b][0];
+                                const bj = bankCoords[b][1];
+                                if (bi > 2 && bi < NX - 3 && bj > 2 && bj < NZ - 3) {
+                                    const bIdx = bj * NX + bi;
+                                    if (waterDepth[bIdx] < w * 0.78) {
+                                        sandLayer[bIdx] += bankSand * 0.5;
+                                        soilLayer[bIdx] += bankSoil * 0.5;
+                                        depositedBankCount++;
+                                    }
+                                }
+                            }
+                            if (depositedBankCount > 0) {
+                                const ratio = depositedBankCount / 2;
+                                totalMovedSand -= bankSand * ratio;
+                                totalMovedSoil -= bankSoil * ratio;
+                                nextSuspSand[idx] -= bankSand * ratio;
+                                nextSuspSoil[idx] -= bankSoil * ratio;
+                            }
+                        }
+
+                        nextWater[idx] -= totalMovedW;
+                        nextSuspSand[idx] -= totalMovedSand;
+                        nextSuspSoil[idx] -= totalMovedSoil;
+
+                        for (let t = 0; t < flowTargets.length; t++) {
+                            const frac = flowTargets[t].weight / totalPositiveSlope;
+                            const tIdx = flowTargets[t].nIdx;
+                            const movedWt = totalMovedW * frac;
+                            nextWater[tIdx] += movedWt;
+                            nextSuspSand[tIdx] += totalMovedSand * frac;
+                            nextSuspSoil[tIdx] += totalMovedSoil * frac;
+
+                            // 傳遞水流動量方向給下游網格
+                            const dLen = Math.hypot(flowTargets[t].di, flowTargets[t].dj);
+                            nextFlowDirX[tIdx] += (flowTargets[t].di / dLen) * movedWt;
+                            nextFlowDirZ[tIdx] += (flowTargets[t].dj / dLen) * movedWt;
+                        }
+                    } else {
+                        sandLayer[idx] += nextSuspSand[idx];
+                        nextSuspSand[idx] = 0;
+                        soilLayer[idx] += nextSuspSoil[idx];
+                        nextSuspSoil[idx] = 0;
+                    }
+                }
+            }
+
+            for (let k = 0; k < gridCount; k++) {
+                waterDepth[k] = Math.min(0.55, Math.max(0, nextWater[k]));
+                suspendedSand[k] = Math.max(0, nextSuspSand[k]);
+                suspendedSoil[k] = Math.max(0, nextSuspSoil[k]);
+                const fMag = Math.hypot(nextFlowDirX[k], nextFlowDirZ[k]);
+                if (fMag > 1e-6) {
+                    flowDirX[k] = flowDirX[k] * 0.45 + (nextFlowDirX[k] / fMag) * 0.55;
+                    flowDirZ[k] = flowDirZ[k] * 0.45 + (nextFlowDirZ[k] / fMag) * 0.55;
+                } else {
+                    flowDirX[k] *= 0.85;
+                    flowDirZ[k] *= 0.85;
+                }
+            }
+
+            relaxAlluvialFans();
+            if (enableSlopeCollapse) {
+                applySlopeCollapsePhysics();
+            }
+            updateTransportedGrains();
+            updatePebblesPhysics();
+
+            pondTurbidity = Math.max(0, pondTurbidity - 0.0004);
+            const pondCol = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0x6b3e26), pondTurbidity * 0.88);
+            downstreamPondMesh.material.color.copy(pondCol);
+            downstreamPondMesh.material.opacity = 0.56 + pondTurbidity * 0.30;
+
+            syncTerrainGeometry();
+        }
+
+        function relaxAlluvialFans() {
+            const dSand = new Float32Array(gridCount);
+            const dSoil = new Float32Array(gridCount);
+            const dirs = [
+                [1, 0, 1.0], [-1, 0, 1.0], [0, 1, 1.0], [0, -1, 1.0],
+                [1, 1, 0.707], [-1, 1, 0.707], [1, -1, 0.707], [-1, -1, 0.707]
+            ];
+
+            for (let j = 3; j < NZ - 3; j++) {
+                for (let i = 3; i < NX - 3; i++) {
+                    const idx = j * NX + i;
+                    const currH = 0.06 + soilLayer[idx] + sandLayer[idx];
+                    const netDep = currH - initHeight[idx];
+                    if (netDep <= 0.010) continue;
+
+                    // 適度保留沖積扇與平原河道起伏，僅對過陡的局部堆積做輕微潤飾
+                    const thresholdDiff = 0.026;
+                    const smoothRate = 0.018;
+
+                    for (let d = 0; d < 8; d++) {
+                        const ni = i + dirs[d][0];
+                        const nj = j + dirs[d][1];
+                        const weight = dirs[d][2];
+                        const nIdx = nj * NX + ni;
+                        // 保護水流經過的河道凹槽與微溝谷不被抹平
+                        if (waterDepth[nIdx] > 0.018 || waterDepth[idx] > 0.018) continue;
+
+                        const nH = 0.06 + soilLayer[nIdx] + sandLayer[nIdx];
+                        const diff = currH - nH;
+                        if (diff > thresholdDiff) {
+                            const move = (diff - thresholdDiff) * smoothRate * weight;
+                            const totalMovable = sandLayer[idx] + soilLayer[idx] + 1e-6;
+                            const sFrac = sandLayer[idx] / totalMovable;
+                            const moveSand = Math.min(sandLayer[idx] * 0.12, move * sFrac);
+                            const moveSoil = Math.min(soilLayer[idx] * 0.12, move * (1 - sFrac));
+                            dSand[idx] -= moveSand;
+                            dSand[nIdx] += moveSand;
+                            dSoil[idx] -= moveSoil;
+                            dSoil[nIdx] += moveSoil;
+                        }
+                    }
+                }
+            }
+
+            for (let k = 0; k < gridCount; k++) {
+                sandLayer[k] = Math.max(0, sandLayer[k] + dSand[k]);
+                soilLayer[k] = Math.max(0, soilLayer[k] + dSoil[k]);
+            }
+        }
+
+        // 自然休止角（Angle of Repose）重力邊坡坍塌：採用 CFL 穩定擴散係數，防止棋盤狀鋸齒破圖
+        function applySlopeCollapsePhysics() {
+            const diagDist = Math.hypot(DX, DZ);
+            const dirs = [
+                [1, 0, DX], [-1, 0, DX], [0, 1, DZ], [0, -1, DZ],
+                [1, 1, diagDist], [-1, 1, diagDist], [1, -1, diagDist], [-1, -1, diagDist]
+            ];
+
+            for (let iter = 0; iter < 4; iter++) {
+                const dSand = new Float32Array(gridCount);
+                const dSoil = new Float32Array(gridCount);
+
+                for (let j = 2; j < NZ - 2; j++) {
+                    for (let i = 2; i < NX - 2; i++) {
+                        const idx = j * NX + i;
+                        const totalMovable = sandLayer[idx] + soilLayer[idx];
+                        if (totalMovable <= 0.004) continue;
+
+                        const currH = 0.06 + totalMovable;
+                        // 維持濕潤黏性土壁的斜直休止角（約 58° 崩落門檻），讓河谷兩側壁面呈現對稱斜直的 V 型剖面而非寬平 U 型槽
+                        const reposeSlope = (1.62 + gravelLayer[idx] * 0.38) / Math.pow(simParams.collapseIntensity, 0.35);
+
+                        let maxOver = 0;
+                        let excessSum = 0;
+                        const outflows = [];
+
+                        for (let d = 0; d < 8; d++) {
+                            const ni = i + dirs[d][0];
+                            const nj = j + dirs[d][1];
+                            const dist = dirs[d][2];
+                            const nIdx = nj * NX + ni;
+                            const nH = 0.06 + sandLayer[nIdx] + soilLayer[nIdx];
+                            const limit = reposeSlope * dist;
+                            const diff = currH - nH;
+
+                            if (diff > limit) {
+                                const over = diff - limit;
+                                if (over > maxOver) maxOver = over;
+                                excessSum += over;
+                                outflows.push({ nIdx, over });
+                            }
+                        }
+
+                        if (outflows.length > 0 && excessSum > 0) {
+                            const safeCap = maxOver * 0.25;
+                            const slideAmount = Math.min(totalMovable * 0.20, excessSum * 0.06 * simParams.collapseIntensity, safeCap);
+                            const sandFrac = sandLayer[idx] / totalMovable;
+
+                            for (let k = 0; k < outflows.length; k++) {
+                                const share = slideAmount * (outflows[k].over / excessSum);
+                                const mSand = share * sandFrac;
+                                const mSoil = share * (1 - sandFrac);
+
+                                dSand[idx] -= mSand;
+                                dSoil[idx] -= mSoil;
+                                dSand[outflows[k].nIdx] += mSand;
+                                dSoil[outflows[k].nIdx] += mSoil;
+                            }
+                        }
+                    }
+                }
+
+                for (let k = 0; k < gridCount; k++) {
+                    sandLayer[k] = Math.max(0, sandLayer[k] + dSand[k]);
+                    soilLayer[k] = Math.max(0, soilLayer[k] + dSoil[k]);
+                }
+            }
+        }
+
+        // 視覺粒徑差異放大：粗沙為較大金黃砂粒，細泥土為微細深褐泥粒
+        const grainGeoSand = new THREE.DodecahedronGeometry(0.068, 0);
+        const grainMatSand = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.62 });
+        const grainGeoSoil = new THREE.DodecahedronGeometry(0.036, 0);
+        const grainMatSoil = new THREE.MeshStandardMaterial({ color: 0x3e1f0d, roughness: 0.88 });
+
+        function spawnTransportedGrain(wx, wz, kind) {
+            const mesh = new THREE.Mesh(
+                kind === 'sand' ? grainGeoSand : grainGeoSoil,
+                kind === 'sand' ? grainMatSand : grainMatSoil
+            );
+            const gy = sampleHeightAt(wx, wz);
+            mesh.position.set(wx + (Math.random() - 0.5) * 0.15, gy + 0.03, wz + (Math.random() - 0.5) * 0.15);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+
+            sedimentGrains.push({
+                mesh,
+                kind,
+                settled: false,
+                age: 0
+            });
+        }
+
+        function updateTransportedGrains() {
+            for (let k = sedimentGrains.length - 1; k >= 0; k--) {
+                const g = sedimentGrains[k];
+                g.age += 1;
+
+                if (g.settled) {
+                    g.mesh.position.y = sampleHeightAt(g.mesh.position.x, g.mesh.position.z) + 0.015;
+                    // 若河道水流延伸或改道沖刷到此處，已沉積的沙土顆粒會再次被啟動沿河道往下游搬運
+                    const gi = Math.round((g.mesh.position.x + BOX_W / 2) / DX);
+                    const gj = Math.round((g.mesh.position.z + BOX_D / 2) / DZ);
+                    if (gi > 2 && gi < NX - 3 && gj > 2 && gj < NZ - 3) {
+                        const localW = waterDepth[gj * NX + gi];
+                        const reEntrainThresh = g.kind === 'sand' ? 0.034 : 0.016;
+                        if (localW > reEntrainThresh && Math.random() < 0.08) {
+                            g.settled = false;
+                            g.age = 0;
+                        }
+                    }
+                    if (g.age > 2600) {
+                        scene.remove(g.mesh);
+                        sedimentGrains.splice(k, 1);
+                    }
+                    continue;
+                }
+
+                const px = g.mesh.position.x;
+                const pz = g.mesh.position.z;
+                const hC = sampleHeightAt(px, pz);
+
+                const step = 0.22;
+                const hL = sampleHeightAt(px - step, pz);
+                const hR = sampleHeightAt(px + step, pz);
+                const hU = sampleHeightAt(px, pz - step);
+                const hD = sampleHeightAt(px, pz + step);
+
+                const gradX = (hL - hR) / (2 * step);
+                const gradZ = (hU - hD) / (2 * step);
+                const slopeMag = Math.hypot(gradX, gradZ);
+
+                const gi = Math.round((px + BOX_W / 2) / DX);
+                const gj = Math.round((pz + BOX_D / 2) / DZ);
+                const localW = (gi >= 0 && gi < NX && gj >= 0 && gj < NZ) ? waterDepth[gj * NX + gi] : 0;
+
+                // 當沖積平原河道水深足夠時，粗沙與細泥土都能沿河道一路向下游推進，直到水散開變淺才沉積
+                const stopThreshold = g.kind === 'sand'
+                    ? Math.max(0.014, 0.048 - localW * 0.45)
+                    : 0.0025;
+                const maxTravelFrames = g.kind === 'sand' ? 420 : 880;
+
+                const isAtEdge = Math.abs(px) > BOX_W / 2 - 0.65 || Math.abs(pz) > BOX_D / 2 - 0.65;
+
+                if (isAtEdge || (slopeMag < stopThreshold && localW < 0.012) || g.age > maxTravelFrames) {
+                    g.settled = true;
+                    g.mesh.position.y = hC + 0.015;
+                } else if (slopeMag > 0.0003) {
+                    // 適度放慢顆粒滾動與懸浮移動速度，讓學生能看清泥沙沿坡面與平原河道前進的軌跡
+                    const baseSpeed = g.kind === 'sand' ? 0.025 : 0.052;
+                    const flowBoost = 1.0 + Math.min(1.4, localW * 10.0);
+                    const speed = Math.min(0.11, (baseSpeed + slopeMag * 0.055) * flowBoost);
+
+                    const nx = px + (gradX / slopeMag) * speed + (Math.random() - 0.5) * 0.014;
+                    const nz = pz + (gradZ / slopeMag) * speed + (Math.random() - 0.5) * 0.014;
+                    // 視覺沙泥顆粒在平原或沖積扇前進時，以自然弧度扇形散開並有少量沉積於兩側河岸
+                    if (slopeMag < 0.08 && localW > 0.015 && Math.random() < 0.015) {
+                        const sideSign = Math.random() < 0.5 ? 1 : -1;
+                        const spreadDist = 0.12 + Math.random() * 0.22;
+                        const perpX = (-gradZ / slopeMag) * sideSign * spreadDist;
+                        const perpZ = (gradX / slopeMag) * sideSign * spreadDist;
+                        g.mesh.position.x = THREE.MathUtils.clamp(nx + perpX, -BOX_W / 2 + 0.45, BOX_W / 2 - 0.45);
+                        g.mesh.position.z = THREE.MathUtils.clamp(nz + perpZ, -BOX_D / 2 + 0.45, BOX_D / 2 - 0.45);
+                        g.settled = true;
+                        g.mesh.position.y = sampleHeightAt(g.mesh.position.x, g.mesh.position.z) + 0.015;
+                        continue;
+                    }
+
+                    g.mesh.position.x = THREE.MathUtils.clamp(nx, -BOX_W / 2 + 0.45, BOX_W / 2 - 0.45);
+                    g.mesh.position.z = THREE.MathUtils.clamp(nz, -BOX_D / 2 + 0.45, BOX_D / 2 - 0.45);
+                    g.mesh.position.y = sampleHeightAt(g.mesh.position.x, g.mesh.position.z) + 0.025;
+                    g.mesh.rotation.x += speed * 4.5;
+                    g.mesh.rotation.z -= speed * 4.5;
+                } else {
+                    g.settled = true;
+                    g.mesh.position.y = hC + 0.015;
+                }
+            }
+        }
+
+        function injectWaterAt(wx, wz, rate) {
+            // 集中噴頭注水半徑，避免初始水流過寬刷成寬平 U 型谷，使水流沿單一谷線集中下切出 V 型谷
+            const radius = simParams.nozzleRadius;
+            for (let j = 3; j < NZ - 3; j++) {
+                const z = -BOX_D / 2 + j * DZ;
+                for (let i = 3; i < NX - 3; i++) {
+                    const x = -BOX_W / 2 + i * DX;
+                    const d = Math.hypot(x - wx, z - wz);
+                    if (d < radius) {
+                        const falloff = Math.cos((d / radius) * (Math.PI / 2));
+                        waterDepth[j * NX + i] += rate * 1.45 * falloff;
+                    }
+                }
+            }
+
+            const dropCount = flowLevel === 3 ? 6 : (flowLevel === 2 ? 4 : 2);
+            const dropGeo = new THREE.SphereGeometry(0.038, 6, 6);
+            const dropMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
+
+            for (let k = 0; k < dropCount; k++) {
+                const m = new THREE.Mesh(dropGeo, dropMat);
+                const spread = radius * 0.8;
+                m.position.set(
+                    wx + (Math.random() - 0.5) * spread,
+                    5.52 - Math.random() * 0.2,
+                    wz + 0.16 + (Math.random() - 0.5) * spread
+                );
+                scene.add(m);
+                waterDrops.push({
+                    mesh: m,
+                    vx: (Math.random() - 0.5) * 0.02,
+                    vy: -0.14 - Math.random() * 0.04,
+                    vz: (Math.random() - 0.5) * 0.02,
+                    onGround: false,
+                    life: 1.15
+                });
+            }
+        }
+
+        function injectAreaRain() {
+            // 整片均勻降雨：確定性微量降水避免平地產生隨機微坑，讓雨水順著坡面由高往低匯流並產生漸進沖刷
+            const rainIntensity = (flowLevel === 3 ? 0.0024 : (flowLevel === 1 ? 0.0009 : 0.0015)) * simParams.rainMultiplier;
+            for (let j = 3; j < NZ - 3; j++) {
+                for (let i = 3; i < NX - 3; i++) {
+                    waterDepth[j * NX + i] += rainIntensity;
+                }
+            }
+
+            const dropGeo = new THREE.SphereGeometry(0.032, 5, 5);
+            const dropMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72 });
+            const rainDropsCount = flowLevel === 3 ? 20 : 12;
+            for (let k = 0; k < rainDropsCount; k++) {
+                const rx = (Math.random() - 0.5) * (BOX_W - 1.2);
+                const rz = (Math.random() - 0.5) * (BOX_D - 1.2);
+                const m = new THREE.Mesh(dropGeo, dropMat);
+                m.position.set(rx, 5.4 + Math.random() * 0.9, rz);
+                scene.add(m);
+                waterDrops.push({
+                    mesh: m,
+                    vx: 0,
+                    vy: -0.17 - Math.random() * 0.04,
+                    vz: 0,
+                    onGround: false,
+                    life: 1.05
+                });
+            }
+        }
+
+        function updatePebblesPhysics() {
+            for (let k = 0; k < pebbleObjects.length; k++) {
+                const p = pebbleObjects[k];
+                const px = p.mesh.position.x;
+                const pz = p.mesh.position.z;
+
+                const gi = Math.round((px + BOX_W / 2) / DX);
+                const gj = Math.round((pz + BOX_D / 2) / DZ);
+
+                if (gi > 3 && gi < NX - 4 && gj > 3 && gj < NZ - 4) {
+                    const idx = gj * NX + gi;
+                    const w = waterDepth[idx];
+                    const hC = 0.06 + soilLayer[idx] + sandLayer[idx];
+                    const hL = 0.06 + soilLayer[gj * NX + (gi - 1)] + sandLayer[gj * NX + (gi - 1)];
+                    const hR = 0.06 + soilLayer[gj * NX + (gi + 1)] + sandLayer[gj * NX + (gi + 1)];
+                    const hF = 0.06 + soilLayer[(gj + 1) * NX + gi] + sandLayer[(gj + 1) * NX + gi];
+
+                    const slopeX = (hL - hR) / (2 * DX);
+                    const slopeZ = (hC - hF) / DZ;
+                    const slopeMag = Math.hypot(slopeX, slopeZ);
+
+                    if (flowLevel === 3 && w > 0.085 && slopeMag > 0.52) {
+                        p.vx += slopeX * w * 0.012;
+                        p.vz += slopeZ * w * 0.012;
+                    }
+                }
+
+                p.vx *= 0.82;
+                p.vz *= 0.82;
+                p.mesh.position.x = THREE.MathUtils.clamp(px + p.vx, -BOX_W / 2 + 0.5, BOX_W / 2 - 0.5);
+                p.mesh.position.z = THREE.MathUtils.clamp(pz + p.vz, -BOX_D / 2 + 0.5, BOX_D / 2 - 0.5);
+
+                if (Math.hypot(p.vx, p.vz) > 0.003) {
+                    p.mesh.rotation.x += p.vz * 2.5;
+                    p.mesh.rotation.z -= p.vx * 2.5;
+                }
+
+                const groundY = sampleHeightAt(p.mesh.position.x, p.mesh.position.z);
+                p.mesh.position.y = groundY + 0.022 * p.size;
+            }
+        }
+
+        function syncTerrainGeometry() {
+            const posAttr = terrainGeo.attributes.position;
+            const colAttr = terrainGeo.attributes.color;
+
+            const cSoil = new THREE.Color(0x522e19);      // 深咖啡色細泥土
+            const cSand = new THREE.Color(0xebb35a);      // 亮金黃色粗沙
+            const cGravel = new THREE.Color(0x78716c);    // 灰褐色礫石護面
+            const cWater = new THREE.Color(0x0ea5e9);     // 鮮明清澈流水藍
+            const cMuddyWater = new THREE.Color(0x0284c7); // 下游帶泥微濁青藍水色
+
+            for (let k = 0; k < gridCount; k++) {
+                const s = soilLayer[k];
+                const sa = sandLayer[k];
+                const w = waterDepth[k];
+                const totalY = 0.06 + s + sa + Math.min(0.14, w * 0.42);
+
+                posAttr.setY(k, totalY);
+
+                const sum = s + sa + 1e-5;
+                const sandFrac = sa / sum;
+                const col = cSoil.clone().lerp(cSand, sandFrac);
+
+                // 鮮明標示「粗沙沖積扇 (亮金黃)」與「邊緣細泥土堆積帶 (深黑褐)」
+                const depSand = sa - initSandLayer[k];
+                const depSoil = s - initSoilLayer[k];
+                if (depSand > 0.006) {
+                    col.lerp(new THREE.Color(0xfacc15), Math.min(0.85, depSand * 4.5));
+                }
+                if (depSoil > 0.006) {
+                    col.lerp(new THREE.Color(0x36190a), Math.min(0.88, depSoil * 4.5));
+                }
+
+                if (gravelLayer[k] > 0.15) {
+                    col.lerp(cGravel, Math.min(0.65, gravelLayer[k] * 0.7));
+                }
+
+                if (w > 0.0006) {
+                    const wetFactor = Math.min(0.94, Math.pow(w * 28.0, 0.68));
+                    const streamCol = cWater.clone().lerp(cMuddyWater, Math.min(0.65, (1 - sandFrac) * 0.75));
+                    col.lerp(streamCol, wetFactor);
+                }
+
+                colAttr.setXYZ(k, col.r, col.g, col.b);
+            }
+
+            posAttr.needsUpdate = true;
+            colAttr.needsUpdate = true;
+            terrainGeo.computeVertexNormals();
+            updateTerrainSkirt();
+        }
+
+        // ============================================================================
+        // 4. UI 控制與完整折疊邏輯
+        // ============================================================================
+        function toggleSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.toggle('hidden');
+            playSound('tap');
+        }
+
+        function changeFontScale(delta) {
+            currentRootFontSize = Math.max(14, Math.min(24, currentRootFontSize + delta));
+            applyFontScale();
+            playSound('tap');
+        }
+
+        function resetFontScale() {
+            currentRootFontSize = 18;
+            applyFontScale();
+            playSound('tap');
+        }
+
+        function applyFontScale() {
+            document.documentElement.style.fontSize = currentRootFontSize + 'px';
+            const pct = Math.round((currentRootFontSize / 16) * 100);
+            const label = document.getElementById('font-scale-val');
+            if (label) {
+                label.textContent = currentRootFontSize === 18 ? `${pct}% (預設)` : `${pct}%`;
+            }
+            setTimeout(onWindowResize, 50);
+        }
+
+        function updateSimParam(key, rawVal) {
+            const val = parseFloat(rawVal);
+            simParams[key] = val;
+            if (key === 'streamForce') {
+                document.getElementById('param-stream-val').textContent = `${val.toFixed(1)}x`;
+            } else if (key === 'soilHardness') {
+                document.getElementById('param-hardness-val').textContent = `${val.toFixed(1)}x`;
+            } else if (key === 'nozzleRadius') {
+                document.getElementById('param-radius-val').textContent = `${val.toFixed(2)} m`;
+            } else if (key === 'collapseIntensity') {
+                document.getElementById('param-collapse-val').textContent = `${val.toFixed(1)}x`;
+            } else if (key === 'rainMultiplier') {
+                document.getElementById('param-rain-val').textContent = `${val.toFixed(1)}x`;
+            }
+        }
+
+        function resetSimParams() {
+            simParams = { ...DEFAULT_SIM_PARAMS };
+            document.getElementById('slider-stream').value = simParams.streamForce;
+            document.getElementById('slider-hardness').value = simParams.soilHardness;
+            document.getElementById('slider-radius').value = simParams.nozzleRadius;
+            document.getElementById('slider-collapse').value = simParams.collapseIntensity;
+            document.getElementById('slider-rain').value = simParams.rainMultiplier;
+
+            updateSimParam('streamForce', simParams.streamForce);
+            updateSimParam('soilHardness', simParams.soilHardness);
+            updateSimParam('nozzleRadius', simParams.nozzleRadius);
+            updateSimParam('collapseIntensity', simParams.collapseIntensity);
+            updateSimParam('rainMultiplier', simParams.rainMultiplier);
+            playSound('tap');
+            showToast('已將物理模擬參數恢復為預設值');
+        }
+
+        function toggleControlDrawer() {
+            isDrawerCollapsed = !isDrawerCollapsed;
+            const content = document.getElementById('drawer-content');
+            const toggleText = document.getElementById('drawer-toggle-text');
+            const drawer = document.getElementById('control-drawer');
+            const titleText = document.getElementById('drawer-title-text');
+
+            if (isDrawerCollapsed) {
+                content.classList.add('hidden');
+                drawer.classList.remove('md:w-64');
+                drawer.classList.add('md:w-28');
+                if (titleText) titleText.classList.add('hidden');
+                toggleText.textContent = '展開面板 ▲';
+            } else {
+                content.classList.remove('hidden');
+                drawer.classList.remove('md:w-28');
+                drawer.classList.add('md:w-64');
+                if (titleText) titleText.classList.remove('hidden');
+                toggleText.textContent = '收合 ▼';
+            }
+            playSound('tap');
+            setTimeout(onWindowResize, 220);
+        }
+
+        function toggleInfoCard() {
+            isInfoCardCollapsed = !isInfoCardCollapsed;
+            const body = document.getElementById('info-card-body');
+            const toggleText = document.getElementById('info-card-toggle-text');
+            const badge = document.getElementById('erosion-badge');
+            const card = document.getElementById('info-card');
+
+            if (isInfoCardCollapsed) {
+                body.classList.add('hidden');
+                if (badge) badge.classList.add('hidden');
+                card.classList.remove('w-[285px]', 'md:w-[355px]');
+                card.classList.add('w-auto', 'max-w-[240px]');
+                toggleText.textContent = '展開 ▲';
+            } else {
+                body.classList.remove('hidden');
+                if (badge) badge.classList.remove('hidden');
+                card.classList.remove('w-auto', 'max-w-[240px]');
+                card.classList.add('w-[285px]', 'md:w-[355px]');
+                toggleText.textContent = '收合 ▼';
+            }
+            playSound('tap');
+        }
+
+        function setFlowLevel(lvl) {
+            flowLevel = lvl;
+            const ids = ['flow-off', 'flow-low', 'flow-med', 'flow-high'];
+            ids.forEach((id, idx) => {
+                const btn = document.getElementById(id);
+                btn.className = (idx === lvl)
+                    ? 'btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white shadow'
+                    : 'btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
+            });
+            playSound('tap');
+            updateObservationPanel();
+        }
+
+        function moveNozzleTo(side) {
+            if (side === 'summit') {
+                nozzlePos.set(0.0, 5.85, 0.0);
+            } else if (side === 'steep') {
+                nozzlePos.set(-1.35, 5.85, 0.0);
+            } else {
+                nozzlePos.set(1.85, 5.85, 0.0);
+            }
+            nozzleGroup.position.copy(nozzlePos);
+            if (flowLevel === 0) setFlowLevel(2);
+            playSound('tap');
+            updateObservationPanel();
+        }
+
+        function toggleAreaRain() {
+            enableAreaRain = !enableAreaRain;
+            const btn = document.getElementById('rain-btn');
+            if (enableAreaRain) {
+                btn.textContent = '整片下雨：開';
+                btn.className = 'btn-tactile bg-sky-700 hover:bg-sky-600 text-white border border-sky-400 text-xs font-bold px-2.5 py-2 rounded-xl shadow';
+                showToast('已開啟整片下雨（全區均勻降雨沖刷整個土堤與平原）');
+            } else {
+                btn.textContent = '整片下雨：關';
+                btn.className = 'btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs font-bold px-2.5 py-2 rounded-xl';
+            }
+            playSound('tap');
+        }
+
+        function toggle3DLabels() {
+            show3DLabels = !show3DLabels;
+            labelSprites.forEach(sp => { sp.visible = show3DLabels; });
+            document.getElementById('labels-btn').textContent = show3DLabels ? '地貌標示：開' : '地貌標示：關';
+            playSound('tap');
+        }
+
+        function toggleSlopeCollapse() {
+            enableSlopeCollapse = !enableSlopeCollapse;
+            const btn = document.getElementById('collapse-btn');
+            if (enableSlopeCollapse) {
+                btn.textContent = '土堆坍塌：開';
+                btn.className = 'btn-tactile bg-amber-700 hover:bg-amber-600 text-white border border-amber-400 text-xs font-bold px-2.5 py-2 rounded-xl shadow';
+                showToast('已開啟自然休止角坍塌（過陡河岸與孤立土柱會自然崩落）');
+            } else {
+                btn.textContent = '土堆坍塌：關';
+                btn.className = 'btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs font-bold px-2.5 py-2 rounded-xl';
+                showToast('已關閉自然坍塌（可對照觀察垂直深切峽谷與殘留土柱）');
+            }
+            playSound('tap');
+        }
+
+        function toggleContourLines() {
+            showContourLines = !showContourLines;
+            if (terrainShaderUniforms) {
+                terrainShaderUniforms.uShowContours.value = showContourLines ? 1.0 : 0.0;
+            }
+            const btn = document.getElementById('contour-btn');
+            if (showContourLines) {
+                btn.textContent = '等高線：開';
+                btn.className = 'btn-tactile bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-400 text-xs font-bold px-2.5 py-2 rounded-xl shadow';
+                showToast('已開啟高解析密等高線（陡坡線條密集、緩坡稀疏、河谷呈V字凹入）');
+            } else {
+                btn.textContent = '等高線：關';
+                btn.className = 'btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs font-bold px-2.5 py-2 rounded-xl';
+            }
+            playSound('tap');
+        }
+
+        function toggle3DLabels() {
+            show3DLabels = !show3DLabels;
+            labelSprites.forEach(sp => { sp.visible = show3DLabels; });
+            document.getElementById('labels-btn').textContent = show3DLabels ? '地貌標示：開' : '地貌標示：關';
+            playSound('tap');
+        }
+
+        function toggleSlopeCollapse() {
+            enableSlopeCollapse = !enableSlopeCollapse;
+            const btn = document.getElementById('collapse-btn');
+            if (enableSlopeCollapse) {
+                btn.textContent = '土堆坍塌：開';
+                btn.className = 'btn-tactile bg-amber-700 hover:bg-amber-600 text-white border border-amber-400 text-xs md:text-sm font-bold px-2.5 py-1.5 rounded-xl shadow';
+                showToast('已開啟自然休止角坍塌（過陡河岸與孤立土柱會自然崩落）');
+            } else {
+                btn.textContent = '土堆坍塌：關';
+                btn.className = 'btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs md:text-sm font-bold px-2.5 py-1.5 rounded-xl';
+                showToast('已關閉自然坍塌（可對照觀察垂直深切峽谷與殘留土柱）');
+            }
+            playSound('tap');
+        }
+
+        function toggleContourLines() {
+            showContourLines = !showContourLines;
+            if (terrainShaderUniforms) {
+                terrainShaderUniforms.uShowContours.value = showContourLines ? 1.0 : 0.0;
+            }
+            const btn = document.getElementById('contour-btn');
+            if (showContourLines) {
+                btn.textContent = '等高線：開';
+                btn.className = 'btn-tactile bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-400 text-xs md:text-sm font-bold px-2.5 py-1.5 rounded-xl shadow';
+                showToast('已開啟高解析密等高線（陡坡線條密集、緩坡稀疏、河谷呈V字凹入）');
+            } else {
+                btn.textContent = '等高線：關';
+                btn.className = 'btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs md:text-sm font-bold px-2.5 py-1.5 rounded-xl';
+            }
+            playSound('tap');
+        }
+
+        function updateObservationPanel() {
+            let maxSteepCut = 0;
+            let maxGentleCut = 0;
+            let maxLeftSandFan = 0;
+            let maxRightSandFan = 0;
+            let totalErodedVol = 0;
+            let totalDepositedVol = 0;
+
+            let sandWeightedDist = 0;
+            let sandDepMass = 0;
+            let soilWeightedDist = 0;
+            let soilDepMass = 0;
+
+            const cellArea = DX * DZ;
+            for (let j = 2; j < NZ - 2; j++) {
+                for (let i = 2; i < NX - 2; i++) {
+                    const x = -BOX_W / 2 + i * DX;
+                    const absX = Math.abs(x);
+                    const idx = j * NX + i;
+                    const currH = 0.06 + soilLayer[idx] + sandLayer[idx];
+                    const diff = currH - initHeight[idx];
+
+                    if (diff < -0.002) {
+                        totalErodedVol += (-diff) * cellArea;
+                        if (x < 0) maxSteepCut = Math.max(maxSteepCut, -diff);
+                        else maxGentleCut = Math.max(maxGentleCut, -diff);
+                    } else if (diff > 0.002) {
+                        totalDepositedVol += diff * cellArea;
+                    }
+
+                    const depSand = sandLayer[idx] - initSandLayer[idx];
+                    const depSoil = soilLayer[idx] - initSoilLayer[idx];
+
+                    if (depSand > 0.003) {
+                        sandWeightedDist += absX * depSand;
+                        sandDepMass += depSand;
+                        if (x < 0) maxLeftSandFan = Math.max(maxLeftSandFan, depSand);
+                        else maxRightSandFan = Math.max(maxRightSandFan, depSand);
+                    }
+                    if (depSoil > 0.003) {
+                        soilWeightedDist += absX * depSoil;
+                        soilDepMass += depSoil;
+                    }
+                }
+            }
+
+            const zoneTitle = document.getElementById('zone-title');
+            const badge = document.getElementById('erosion-badge');
+            const desc = document.getElementById('phenomenon-desc');
+
+            if (Math.abs(nozzlePos.x) <= 0.75) {
+                zoneTitle.textContent = '條狀土堤頂端 (兩側等量分流)';
+                badge.textContent = '粒徑分選模擬';
+                badge.className = isInfoCardCollapsed ? 'hidden' : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-950 border border-sky-400 text-sky-300 shrink-0';
+                desc.innerHTML = flowLevel === 0
+                    ? '目前已停水，請對照近坡腳的<span class="text-amber-300 font-bold">亮金黃粗沙沖積扇與河道</span>，以及沖積平原外緣的<span class="text-amber-500 font-bold">深褐色細泥土帶</span>！'
+                    : '顆粒大小決定搬運命運：<span class="text-amber-300 font-bold">粗沙</span>先在山腳堆積並隨持續水流下切出沖積平原河道；<span class="text-amber-500 font-bold">細泥土</span>最輕，隨泥水一路衝到平原外緣才沉積！';
+            } else if (nozzlePos.x < -0.75) {
+                zoneTitle.textContent = '左側陡坡區 (約 40°)';
+                badge.textContent = '強侵蝕與河道發育';
+                badge.className = isInfoCardCollapsed ? 'hidden' : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-950 border border-rose-500 text-rose-300 shrink-0';
+                desc.innerHTML = '水流集中沖刷左側陡坡：<span class="text-amber-300 font-bold">粗沙</span>在山腳堆成沖積扇並持續被水流切出河道向平原推進，<span class="text-amber-500 font-bold">細泥土</span>被帶往最外圍邊緣。';
+            } else {
+                zoneTitle.textContent = '右側緩坡區 (約 18°)';
+                badge.textContent = '細泥土優先侵蝕';
+                badge.className = isInfoCardCollapsed ? 'hidden' : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-950 border border-emerald-500 text-emerald-300 shrink-0';
+                desc.innerHTML = '右側緩坡水流較慢，較重的<span class="text-amber-300 font-bold">粗沙</span>較難被沖動，只有最輕的<span class="text-amber-500 font-bold">細泥土</span>被緩慢沖刷並帶往遠端邊緣！';
+            }
+
+            document.getElementById('cut-depth-val').textContent = `${(maxSteepCut * 12.0).toFixed(1)} / ${(maxGentleCut * 12.0).toFixed(1)} cm`;
+            document.getElementById('deposit-val').textContent = `${(maxLeftSandFan * 12.0).toFixed(1)} / ${(maxRightSandFan * 12.0).toFixed(1)} cm`;
+
+            if (sandDepMass > 0.05 && soilDepMass > 0.05) {
+                const avgSandCm = (sandWeightedDist / sandDepMass) * 6.5;
+                const avgSoilCm = (soilWeightedDist / soilDepMass) * 6.5;
+                document.getElementById('distance-compare-val').textContent = `${avgSandCm.toFixed(0)} cm vs ${avgSoilCm.toFixed(0)} cm`;
+            } else if (soilDepMass > 0.05) {
+                const avgSoilCm = (soilWeightedDist / soilDepMass) * 6.5;
+                document.getElementById('distance-compare-val').textContent = `未搬動 vs ${avgSoilCm.toFixed(0)} cm`;
+            } else {
+                document.getElementById('distance-compare-val').textContent = '近距 vs 遠距';
+            }
+
+            document.getElementById('mass-balance-val').textContent = `${totalErodedVol.toFixed(2)} vs ${totalDepositedVol.toFixed(2)} L`;
+        }
+
+        // ============================================================================
+        // 5. 觸控與滑鼠互動事件
+        // ============================================================================
+        function getNDC(e) {
+            const rect = canvas.getBoundingClientRect();
+            return new THREE.Vector2(
+                ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+        }
+
+        canvas.addEventListener('pointerdown', e => {
+            canvas.setPointerCapture(e.pointerId);
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (activePointers.size === 2) {
+                isDraggingNozzle = false;
+                isOrbiting = false;
+                const pts = Array.from(activePointers.values());
+                initialPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                initialPinchRadius = camSpherical.radius;
+                return;
+            }
+            if (activePointers.size > 2) return;
+
+            const ndc = getNDC(e);
+            raycaster.setFromCamera(ndc, camera);
+            const hits = raycaster.intersectObjects(nozzleGroup.children, true);
+
+            if (hits.length > 0) {
+                isDraggingNozzle = true;
+                const pt = new THREE.Vector3();
+                raycaster.ray.intersectPlane(dragPlane, pt);
+                dragOffset.subVectors(nozzlePos, pt);
+                return;
+            }
+
+            isOrbiting = true;
+            lastOrbitPos = { x: e.clientX, y: e.clientY };
+        });
+
+        canvas.addEventListener('pointermove', e => {
+            if (activePointers.has(e.pointerId)) {
+                activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+
+            if (activePointers.size === 2 && initialPinchDist > 10) {
+                const pts = Array.from(activePointers.values());
+                const currDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                camSpherical.radius = Math.max(9.0, Math.min(42.0, initialPinchRadius * (initialPinchDist / currDist)));
+                updateCameraTransform();
+                return;
+            }
+
+            if (isDraggingNozzle && activePointers.size === 1) {
+                const ndc = getNDC(e);
+                raycaster.setFromCamera(ndc, camera);
+                const pt = new THREE.Vector3();
+                if (raycaster.ray.intersectPlane(dragPlane, pt)) {
+                    nozzlePos.x = THREE.MathUtils.clamp(pt.x + dragOffset.x, -BOX_W / 2 + 1.2, BOX_W / 2 - 1.2);
+                    nozzlePos.z = THREE.MathUtils.clamp(pt.z + dragOffset.z, -BOX_D / 2 + 1.2, BOX_D / 2 - 1.2);
+                    nozzleGroup.position.copy(nozzlePos);
+                    updateObservationPanel();
+                }
+                return;
+            }
+
+            if (isOrbiting && activePointers.size === 1) {
+                const dx = e.clientX - lastOrbitPos.x;
+                const dy = e.clientY - lastOrbitPos.y;
+                lastOrbitPos = { x: e.clientX, y: e.clientY };
+                camSpherical.theta -= dx * 0.0075;
+                camSpherical.phi = Math.max(0.24, Math.min(1.36, camSpherical.phi - dy * 0.0065));
+                updateCameraTransform();
+            }
+        });
+
+        function handlePointerUp(e) {
+            activePointers.delete(e.pointerId);
+            if (activePointers.size < 2) initialPinchDist = 0;
+            if (activePointers.size === 0) isOrbiting = false;
+            isDraggingNozzle = false;
+        }
+
+        canvas.addEventListener('pointerup', handlePointerUp);
+        canvas.addEventListener('pointercancel', handlePointerUp);
+
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            camSpherical.radius = Math.max(9.0, Math.min(42.0, camSpherical.radius + e.deltaY * 0.014));
+            updateCameraTransform();
+        }, { passive: false });
+
+        function onWindowResize() {
+            if (!renderer || !camera) return;
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+        window.addEventListener('resize', onWindowResize);
+
+        // ============================================================================
+        // 6. 主動畫迴圈
+        // ============================================================================
+        let uiFrameCounter = 0;
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+
+            stepErosionPhysics();
+
+            const groundBelowNozzle = sampleHeightAt(nozzlePos.x, nozzlePos.z + 0.16);
+            nozzleRing.position.set(nozzlePos.x, groundBelowNozzle + 0.03, nozzlePos.z + 0.16);
+            nozzleRing.visible = flowLevel > 0;
+            const radiusFactor = simParams.nozzleRadius / 0.56;
+            const ringScale = (0.85 + flowLevel * 0.25 + Math.sin(Date.now() * 0.008) * 0.06) * radiusFactor;
+            nozzleRing.scale.set(ringScale, ringScale, 1);
+
+            for (let i = waterDrops.length - 1; i >= 0; i--) {
+                const d = waterDrops[i];
+                const px = d.mesh.position.x;
+                const pz = d.mesh.position.z;
+                const gY = sampleHeightAt(px, pz);
+
+                if (!d.onGround) {
+                    d.mesh.position.x += d.vx;
+                    d.mesh.position.y += d.vy;
+                    d.mesh.position.z += d.vz;
+                    d.vy -= 0.011;
+                    if (d.mesh.position.y <= gY + 0.03) {
+                        d.onGround = true;
+                        d.mesh.position.y = gY + 0.03;
+                    }
+                } else {
+                    const step = 0.2;
+                    const hL = sampleHeightAt(px - step, pz);
+                    const hR = sampleHeightAt(px + step, pz);
+                    const hU = sampleHeightAt(px, pz - step);
+                    const hD = sampleHeightAt(px, pz + step);
+                    const gx = (hL - hR) / (2 * step);
+                    const gz = (hU - hD) / (2 * step);
+                    const mag = Math.hypot(gx, gz);
+
+                    if (mag > 0.002) {
+                        const spd = Math.min(0.11, 0.032 + mag * 0.085);
+                        d.mesh.position.x += (gx / mag) * spd + (Math.random() - 0.5) * 0.018;
+                        d.mesh.position.z += (gz / mag) * spd + (Math.random() - 0.5) * 0.018;
+                    } else {
+                        d.life -= 0.03;
+                    }
+                    d.mesh.position.y = sampleHeightAt(d.mesh.position.x, d.mesh.position.z) + 0.03;
+                    d.life -= 0.0055;
+                }
+
+                if (d.life <= 0 || Math.abs(d.mesh.position.x) > BOX_W / 2 - 0.25 || Math.abs(d.mesh.position.z) > BOX_D / 2 - 0.25) {
+                    scene.remove(d.mesh);
+                    waterDrops.splice(i, 1);
+                }
+            }
+
+            uiFrameCounter++;
+            if (uiFrameCounter % 15 === 0) {
+                updateObservationPanel();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThreeScene();
+            setFlowLevel(2);
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
