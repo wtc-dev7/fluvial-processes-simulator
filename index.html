@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>3D 流水作用沙盤實驗室(TC-Lab)</title>
+    <title>3D 流水侵蝕、搬運與堆積模擬實驗室</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
@@ -170,13 +170,14 @@
     <div class="flex-1 flex flex-col md:flex-row relative overflow-hidden">
         
         <!-- 左側 / 底部可完整折疊實驗操作與物質補給面板 -->
-        <aside id="control-drawer" class="bg-slate-900/95 border-t md:border-t-0 md:border-r border-slate-700/80 md:w-64 flex flex-col z-10 order-2 md:order-1 shrink-0 transition-all duration-200">
-            <button id="drawer-toggle-btn" onclick="toggleControlDrawer()" class="w-full px-3 py-2 bg-slate-800/95 hover:bg-slate-700/90 border-b border-slate-700/80 flex items-center justify-between text-xs font-bold text-slate-300 shrink-0 gap-1">
+        <aside id="control-drawer" class="bg-slate-900/95 border-t md:border-t-0 md:border-r border-slate-700/80 md:w-64 flex flex-col z-10 order-2 md:order-1 shrink-0 overflow-hidden transition-all duration-300 ease-in-out">
+            <button id="drawer-toggle-btn" onclick="toggleControlDrawer()" class="w-full px-3 py-2 bg-slate-800/95 hover:bg-slate-700/90 border-b border-slate-700/80 flex items-center justify-between text-xs font-bold text-slate-300 shrink-0 gap-1 whitespace-nowrap">
                 <span id="drawer-title-text" class="truncate">地質實驗操作與物質</span>
-                <span id="drawer-toggle-text" class="text-sky-400 shrink-0">收合 ▼</span>
+                <span id="drawer-toggle-text" class="text-sky-400 shrink-0 hidden md:inline">◀ 收合</span>
+                <span id="drawer-toggle-text-mobile" class="text-sky-400 shrink-0 md:hidden">收合 ▼</span>
             </button>
 
-            <div id="drawer-content" class="p-2.5 md:p-3 flex md:flex-col gap-2 overflow-x-auto md:overflow-y-auto no-scrollbar max-h-44 md:max-h-full">
+            <div id="drawer-content" class="p-2.5 md:p-3 flex md:flex-col gap-2 overflow-x-auto md:overflow-y-auto no-scrollbar max-h-44 md:max-h-full md:w-64">
                 <!-- 快捷澆水位置移動 -->
                 <div class="flex md:flex-col gap-1.5 shrink-0 min-w-[205px] md:min-w-0">
                     <div class="text-[11px] font-bold text-slate-400 px-1">快速移動澆水位置</div>
@@ -234,6 +235,12 @@
         <!-- 中央 3D 沙箱模擬畫布 -->
         <main id="canvas-container" class="flex-1 relative order-1 md:order-2 overflow-hidden bg-slate-950">
             <canvas id="erosion-canvas" class="block w-full h-full"></canvas>
+
+            <!-- 左側螢幕邊緣展開按鈕 (收合面板時顯示) -->
+            <button id="drawer-expand-tab" onclick="toggleControlDrawer()" class="hidden md:flex items-center gap-1 fixed-tab absolute left-0 top-1/2 -translate-y-1/2 z-20 bg-slate-900/90 hover:bg-slate-800 text-sky-300 border border-l-0 border-slate-600/80 rounded-r-xl px-2 py-3 shadow-2xl backdrop-blur-md transition-all duration-200 opacity-0 pointer-events-none" title="展開左側操作面板">
+                <span class="text-xs font-bold [writing-mode:vertical-rl] tracking-widest">展開操作</span>
+                <span class="text-xs font-black">▶</span>
+            </button>
 
             <!-- 左上角操作與圖例提示 -->
             <div class="absolute top-3 left-3 bg-slate-900/85 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-2 text-[11px] text-slate-200 pointer-events-none space-y-1 hidden sm:block">
@@ -360,23 +367,25 @@
         let scene, camera, renderer, raycaster;
         let terrainMesh, terrainGeo, terrainShaderUniforms;
         let terrainSkirtMesh, terrainSkirtGeo;
+        let waterMesh, waterGeo, waterDataArray, waterDataTex, waterUniforms, pondUniforms;
+        let nozzleDropGeo, nozzleDropMat, rainDropGeo, rainDropMat;
         let nozzleGroup, nozzleRing;
         let dragPlane;
         let labelSprites = [];
 
         // 澆水噴頭位置
-        let nozzlePos = new THREE.Vector3(0.0, 5.85, 0.0);
+        let nozzlePos = new THREE.Vector3(0.0, 7.25, 0.0);
 
-        // 相機軌道與觸控互動狀態 (配合擴大後的沙盤適度拉遠初始視距)
-        let camSpherical = { radius: 25.5, theta: 0.0, phi: 0.78 };
-        let camTarget = new THREE.Vector3(0, 0.9, 0.0);
+        // 相機軌道與觸控互動狀態 (配合較高土堤與擴大沙盤調整視距)
+        let camSpherical = { radius: 27.0, theta: 0.0, phi: 0.78 };
+        let camTarget = new THREE.Vector3(0, 1.35, 0.0);
         let activePointers = new Map();
         let isDraggingNozzle = false;
         let dragOffset = new THREE.Vector3();
         let isOrbiting = false;
         let lastOrbitPos = { x: 0, y: 0 };
         let initialPinchDist = 0;
-        let initialPinchRadius = 25.5;
+        let initialPinchRadius = 27.0;
 
         // 音效合成器
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -431,7 +440,7 @@
             updateCameraTransform();
 
             renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-            renderer.setSize(width, height);
+            renderer.setSize(width, height, false);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -536,20 +545,238 @@
             // 四周動態地質剖面側壁（封閉土堤前後左右邊緣，避免側面懸空破圖）
             buildTerrainSkirt();
 
-            // 下游邊緣集水淺水層
+            // 下游邊緣集水淺水層 (動態波紋與混濁度著色器)
             const pondGeo = new THREE.PlaneGeometry(BOX_W - 0.2, BOX_D - 0.2);
             pondGeo.rotateX(-Math.PI / 2);
-            const pondMat = new THREE.MeshStandardMaterial({
-                color: 0x38bdf8,
+            pondUniforms = {
+                uTime: { value: 0.0 },
+                uTurbidity: { value: 0.0 }
+            };
+            const pondMat = new THREE.ShaderMaterial({
+                uniforms: pondUniforms,
                 transparent: true,
-                opacity: 0.58,
-                roughness: 0.12,
-                metalness: 0.1
+                depthWrite: false,
+                vertexShader: `
+                    varying vec3 vWorldPos;
+                    void main() {
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorldPos = wp.xyz;
+                        gl_Position = projectionMatrix * viewMatrix * wp;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform float uTurbidity;
+                    varying vec3 vWorldPos;
+
+                    float hash21(vec2 p) {
+                        p = fract(p * vec2(123.34, 456.21));
+                        p += dot(p, p + 45.32);
+                        return fract(p.x * p.y);
+                    }
+                    float noise2D(vec2 p) {
+                        vec2 i = floor(p);
+                        vec2 f = fract(p);
+                        f = f * f * (3.0 - 2.0 * f);
+                        float a = hash21(i);
+                        float b = hash21(i + vec2(1.0, 0.0));
+                        float c = hash21(i + vec2(0.0, 1.0));
+                        float d = hash21(i + vec2(1.0, 1.0));
+                        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+                    }
+
+                    void main() {
+                        vec2 p = vWorldPos.xz * 2.2;
+                        float n1 = noise2D(p + vec2(uTime * 0.25, uTime * 0.18));
+                        float n2 = noise2D(p * 2.1 - vec2(uTime * 0.20, -uTime * 0.24));
+                        float eps = 0.05;
+                        float nx = (noise2D(p + vec2(eps, 0.0) + vec2(uTime * 0.25, uTime * 0.18)) - n1) / eps;
+                        float nz = (noise2D(p + vec2(0.0, eps) + vec2(uTime * 0.25, uTime * 0.18)) - n1) / eps;
+                        vec3 N = normalize(vec3(-nx * 0.045, 1.0, -nz * 0.045));
+
+                        vec3 V = normalize(cameraPosition - vWorldPos);
+                        vec3 L = normalize(vec3(8.0, 17.0, 10.0));
+                        vec3 H = normalize(L + V);
+
+                        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+                        float spec = pow(max(dot(N, H), 0.0), 96.0) * 1.1;
+
+                        vec3 clearCol = vec3(0.06, 0.45, 0.68);
+                        vec3 muddyCol = vec3(0.38, 0.26, 0.16);
+                        vec3 baseCol = mix(clearCol, muddyCol, clamp(uTurbidity * 0.88, 0.0, 1.0));
+                        vec3 skyCol = vec3(0.55, 0.82, 0.98);
+
+                        vec3 col = mix(baseCol, skyCol, fresnel * 0.55) + vec3(1.0, 0.98, 0.92) * spec;
+                        float fogDist = length(cameraPosition - vWorldPos);
+                        float fogFactor = clamp(1.0 - exp(-0.014 * 0.014 * fogDist * fogDist), 0.0, 1.0);
+                        col = mix(col, vec3(0.043, 0.067, 0.125), fogFactor);
+
+                        float alpha = clamp(0.54 + uTurbidity * 0.28 + fresnel * 0.22, 0.0, 0.92);
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `
             });
             downstreamPondMesh = new THREE.Mesh(pondGeo, pondMat);
             downstreamPondMesh.position.set(0, POND_WATER_LEVEL, 0);
-            downstreamPondMesh.receiveShadow = true;
+            downstreamPondMesh.renderOrder = 1;
             scene.add(downstreamPondMesh);
+
+            // 高畫質獨立流水曲面與像素級流體著色器 (消除低解析網格鋸齒，呈現真實波紋、折射與泥沙混濁度)
+            waterDataArray = new Uint8Array(NX * NZ * 4);
+            waterDataTex = new THREE.DataTexture(waterDataArray, NX, NZ, THREE.RGBAFormat, THREE.UnsignedByteType);
+            waterDataTex.minFilter = THREE.LinearFilter;
+            waterDataTex.magFilter = THREE.LinearFilter;
+            waterDataTex.wrapS = THREE.ClampToEdgeWrapping;
+            waterDataTex.wrapT = THREE.ClampToEdgeWrapping;
+            waterDataTex.flipY = false;
+            waterDataTex.needsUpdate = true;
+
+            waterGeo = new THREE.PlaneGeometry(BOX_W, BOX_D, NX - 1, NZ - 1);
+            waterGeo.rotateX(-Math.PI / 2);
+
+            waterUniforms = {
+                uTime: { value: 0.0 },
+                uWaterData: { value: waterDataTex },
+                uBoxSize: { value: new THREE.Vector2(BOX_W, BOX_D) },
+                uGridSize: { value: new THREE.Vector2(NX, NZ) }
+            };
+
+            const waterMat = new THREE.ShaderMaterial({
+                uniforms: waterUniforms,
+                transparent: true,
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -1,
+                vertexShader: `
+                    varying vec3 vWorldPos;
+                    varying vec3 vWorldNormal;
+                    void main() {
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorldPos = wp.xyz;
+                        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                        gl_Position = projectionMatrix * viewMatrix * wp;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform sampler2D uWaterData;
+                    uniform vec2 uBoxSize;
+                    uniform vec2 uGridSize;
+                    varying vec3 vWorldPos;
+                    varying vec3 vWorldNormal;
+
+                    float hash21(vec2 p) {
+                        p = fract(p * vec2(127.1, 311.7));
+                        p += dot(p, p + 34.23);
+                        return fract(p.x * p.y);
+                    }
+
+                    float noise2D(vec2 p) {
+                        vec2 i = floor(p);
+                        vec2 f = fract(p);
+                        f = f * f * (3.0 - 2.0 * f);
+                        float a = hash21(i);
+                        float b = hash21(i + vec2(1.0, 0.0));
+                        float c = hash21(i + vec2(0.0, 1.0));
+                        float d = hash21(i + vec2(1.0, 1.0));
+                        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+                    }
+
+                    float fbm(vec2 p) {
+                        float v = 0.0;
+                        float a = 0.5;
+                        for (int i = 0; i < 3; i++) {
+                            v += a * noise2D(p);
+                            p = p * 2.03 + vec2(17.1, 31.7);
+                            a *= 0.5;
+                        }
+                        return v;
+                    }
+
+                    void main() {
+                        vec2 gridUv = (vWorldPos.xz + uBoxSize * 0.5) / uBoxSize;
+                        vec2 texUv = (gridUv * (uGridSize - 1.0) + 0.5) / uGridSize;
+                        vec4 data = texture2D(uWaterData, texUv);
+
+                        // 解碼非線性水深，讓沖積平原上的薄層水流保有極高解析度與平滑邊緣
+                        float depth = pow(data.r, 1.81818) * 0.25;
+                        if (depth < 0.00055) discard;
+
+                        float edgeAlpha = smoothstep(0.00055, 0.0052, depth);
+                        vec2 flowDir = data.gb * 2.0 - 1.0;
+                        float flowLen = length(flowDir);
+                        vec2 dir = flowLen > 0.04 ? (flowDir / flowLen) : vec2(0.0, 0.0);
+                        float turbidity = data.a;
+
+                        // 沿水流方向推進的雙層程序化水波紋 (呈現水流脈動與細緻高光)
+                        float speedScale = mix(0.45, 2.35, clamp(flowLen, 0.0, 1.0));
+                        vec2 flowOffset1 = dir * (uTime * 1.45 * speedScale);
+                        vec2 flowOffset2 = dir * (uTime * 2.20 * speedScale);
+
+                        vec2 p1 = vWorldPos.xz * 3.8 - flowOffset1;
+                        vec2 p2 = vWorldPos.xz * 7.6 - flowOffset2 + vec2(4.2, -2.7);
+
+                        float r1 = fbm(p1);
+                        float r2 = noise2D(p2);
+                        float ripple = r1 * 0.65 + r2 * 0.35;
+
+                        float eps = 0.04;
+                        float rx = (fbm(p1 + vec2(eps, 0.0)) * 0.65 + noise2D(p2 + vec2(eps * 2.0, 0.0)) * 0.35 - ripple) / eps;
+                        float rz = (fbm(p1 + vec2(0.0, eps)) * 0.65 + noise2D(p2 + vec2(0.0, eps * 2.0)) * 0.35 - ripple) / eps;
+
+                        vec3 baseN = normalize(vWorldNormal);
+                        float slopeFactor = clamp(1.0 - baseN.y, 0.0, 1.0);
+                        float rippleAmp = 0.055 + 0.065 * clamp(flowLen, 0.0, 1.0) + slopeFactor * 0.08;
+                        vec3 N = normalize(baseN + vec3(-rx * rippleAmp, 0.0, -rz * rippleAmp));
+
+                        vec3 V = normalize(cameraPosition - vWorldPos);
+                        vec3 L = normalize(vec3(8.0, 17.0, 10.0));
+                        vec3 H = normalize(L + V);
+
+                        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+                        float spec = pow(max(dot(N, H), 0.0), 110.0) * 1.45;
+                        float broadSpec = pow(max(dot(N, H), 0.0), 22.0) * 0.18;
+
+                        // 依水深與泥沙懸浮量決定水體色澤 (淺水清澈透底、深處湛藍、帶泥呈現真實混濁感)
+                        float depthFactor = clamp(pow(depth * 14.0, 0.72), 0.0, 1.0);
+                        vec3 shallowCol = vec3(0.16, 0.68, 0.88);
+                        vec3 deepCol = vec3(0.02, 0.38, 0.62);
+                        vec3 clearWater = mix(shallowCol, deepCol, depthFactor);
+                        vec3 siltyWater = vec3(0.42, 0.32, 0.21);
+                        vec3 waterCol = mix(clearWater, siltyWater, clamp(turbidity * 0.72, 0.0, 0.78));
+
+                        // 天空反射與波峰細微白沫
+                        vec3 R = reflect(-V, N);
+                        vec3 skyCol = mix(vec3(0.14, 0.45, 0.72), vec3(0.75, 0.92, 1.0), clamp(R.y * 0.7 + 0.3, 0.0, 1.0));
+                        float foam = smoothstep(0.68, 0.92, ripple + slopeFactor * 0.42 + flowLen * 0.15) * (0.14 + slopeFactor * 0.35);
+
+                        vec3 finalRgb = mix(waterCol, skyCol, fresnel * 0.58);
+                        finalRgb = mix(finalRgb, vec3(0.90, 0.97, 1.0), clamp(foam, 0.0, 0.55));
+                        finalRgb += vec3(1.0, 0.98, 0.92) * (spec + broadSpec);
+
+                        float fogDist = length(cameraPosition - vWorldPos);
+                        float fogFactor = clamp(1.0 - exp(-0.014 * 0.014 * fogDist * fogDist), 0.0, 1.0);
+                        finalRgb = mix(finalRgb, vec3(0.043, 0.067, 0.125), fogFactor);
+
+                        float baseAlpha = mix(0.36, 0.82, depthFactor);
+                        baseAlpha = mix(baseAlpha, 0.90, clamp(turbidity * 0.55, 0.0, 0.5));
+                        float finalAlpha = clamp((baseAlpha + fresnel * 0.22 + foam * 0.25) * edgeAlpha, 0.0, 0.94);
+
+                        gl_FragColor = vec4(finalRgb, finalAlpha);
+                    }
+                `
+            });
+
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.renderOrder = 2;
+            scene.add(waterMesh);
+
+            // 預先建立水滴幾何與材質並重複使用，避免每幀配置造成記憶體洩漏
+            nozzleDropGeo = new THREE.SphereGeometry(0.036, 6, 6);
+            nozzleDropMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.72 });
+            rainDropGeo = new THREE.SphereGeometry(0.030, 5, 5);
+            rainDropMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.60 });
 
             // 可拖曳的 3D 澆水噴頭
             nozzleGroup = buildNozzle3D(0x0284c7, '拖曳澆水噴頭');
@@ -564,7 +791,7 @@
             scene.add(nozzleRing);
 
             createAll3DLabels();
-            dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -5.85);
+            dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -7.25);
 
             // 建立長條狀土堤
             resetTerrain(true);
@@ -768,25 +995,25 @@
 
         function createAll3DLabels() {
             const summitLbl = createTextSprite('條狀土堤頂端 (水分成兩半)', 'rgba(2, 132, 199, 0.92)', '#e0f2fe');
-            summitLbl.position.set(0, 4.85, -4.6);
+            summitLbl.position.set(0, 6.25, -4.6);
             summitLbl.scale.set(2.9, 0.44, 1);
             scene.add(summitLbl);
 
             const steepLbl = createTextSprite('左側陡坡 (~40°)', 'rgba(159, 18, 57, 0.88)', '#ffe4e6');
-            steepLbl.position.set(-2.6, 3.05, -3.6);
+            steepLbl.position.set(-2.6, 3.85, -3.6);
             scene.add(steepLbl);
 
             const gentleLbl = createTextSprite('右側緩坡 (~18°)', 'rgba(6, 95, 70, 0.88)', '#d1fae5');
-            gentleLbl.position.set(3.8, 2.75, -3.6);
+            gentleLbl.position.set(3.8, 3.45, -3.6);
             scene.add(gentleLbl);
 
             const leftFanLbl = createTextSprite('坡腳粗沙沖積扇 (河道分流推進)', 'rgba(120, 53, 15, 0.92)', '#fde68a');
-            leftFanLbl.position.set(-6.5, 0.85, 3.1);
+            leftFanLbl.position.set(-6.5, 0.95, 3.1);
             leftFanLbl.scale.set(3.1, 0.42, 1);
             scene.add(leftFanLbl);
 
             const edgeMudLbl = createTextSprite('沖積平原外緣細泥土堆積帶', 'rgba(45, 20, 8, 0.94)', '#fed7aa');
-            edgeMudLbl.position.set(-11.4, 0.65, -2.0);
+            edgeMudLbl.position.set(-11.4, 0.72, -2.0);
             edgeMudLbl.scale.set(3.1, 0.42, 1);
             scene.add(edgeMudLbl);
 
@@ -804,14 +1031,50 @@
         }
 
         function resetCameraView() {
-            camSpherical = { radius: 25.5, theta: 0.0, phi: 0.78 };
+            camSpherical = { radius: 27.0, theta: 0.0, phi: 0.78 };
+            camTarget.set(0, 1.35, 0.0);
             updateCameraTransform();
             playSound('tap');
         }
 
         // ============================================================================
-        // 2. 重塑「條狀非對稱土堤」與廣闊沖積平原地貌
+        // 2. 重塑「條狀非對稱土堤」與隨機自然起伏沖積平原地貌
         // ============================================================================
+        function hash2D(ix, iz, seed) {
+            const n = Math.sin(ix * 127.1 + iz * 311.7 + seed * 74.7) * 43758.5453123;
+            return n - Math.floor(n);
+        }
+
+        function valueNoise2D(x, z, seed) {
+            const ix = Math.floor(x);
+            const iz = Math.floor(z);
+            const fx = x - ix;
+            const fz = z - iz;
+            const ux = fx * fx * (3.0 - 2.0 * fx);
+            const uz = fz * fz * (3.0 - 2.0 * fz);
+
+            const a = hash2D(ix, iz, seed);
+            const b = hash2D(ix + 1, iz, seed);
+            const c = hash2D(ix, iz + 1, seed);
+            const d = hash2D(ix + 1, iz + 1, seed);
+
+            return (a * (1 - ux) + b * ux) * (1 - uz) + (c * (1 - ux) + d * ux) * uz;
+        }
+
+        function terrainFBM(x, z, seed, octaves = 4) {
+            let value = 0.0;
+            let amp = 0.5;
+            let freq = 1.0;
+            let norm = 0.0;
+            for (let o = 0; o < octaves; o++) {
+                value += amp * (valueNoise2D(x * freq, z * freq, seed + o * 19.3) * 2.0 - 1.0);
+                norm += amp;
+                freq *= 2.05;
+                amp *= 0.5;
+            }
+            return value / norm;
+        }
+
         function resetTerrain(silent = false) {
             pebbleObjects.forEach(p => scene.remove(p.mesh));
             pebbleObjects = [];
@@ -821,15 +1084,17 @@
             waterDrops = [];
             pondTurbidity = 0.0;
 
+            const terrainSeed = Math.random() * 10000;
+
             for (let j = 0; j < NZ; j++) {
                 const z = -BOX_D / 2 + j * DZ;
                 for (let i = 0; i < NX; i++) {
                     const x = -BOX_W / 2 + i * DX;
                     const idx = j * NX + i;
 
-                    const peakH = 4.25;
-                    const plainTopH = 0.36;
-                    const plainEdgeH = 0.08;
+                    const peakH = 5.65;
+                    const plainTopH = 0.44;
+                    const plainEdgeH = 0.11;
 
                     // 從山腳向廣闊沖積平原外緣微傾，提供河道自然發育的坡度與厚實可侵蝕底土
                     const distFromCenterRatio = Math.min(1.0, Math.max(0, (Math.abs(x) - 3.6) / (BOX_W / 2 - 3.6)));
@@ -851,13 +1116,26 @@
                     }
 
                     const baseH = plainH + (peakH - plainH) * xProfile * zEnvelope;
-                    // 加入細微天然地表起伏，幫助沖積平原上的集中水流自然匯流蜿蜒成河道
-                    const microNoise = (Math.sin(x * 1.7 + z * 1.4) * 0.024) + (Math.cos(x * 3.0 - z * 2.2) * 0.016);
-                    const totalH = Math.max(plainEdgeH, baseH + microNoise);
 
-                    const onEmbankment = (baseH - plainH) > 0.16;
-                    const gravelPatch = (onEmbankment && Math.sin(x * 1.2) * Math.cos(z * 1.1) > 0.35) ? 0.45 : 0.04;
-                    const sandRatio = THREE.MathUtils.clamp(0.46 + 0.12 * Math.sin(x * 0.8 + z * 1.0), 0.32, 0.58);
+                    // 兩旁沖積平原使用多八度隨機 FBM 地形起伏，每次重置皆產生自然不規則的丘陵、窪地與微溝谷
+                    const plainWeight = Math.pow(1.0 - xProfile, 1.4);
+                    const largePlainRelief = terrainFBM(x * 0.24, z * 0.24, terrainSeed, 4) * 0.15;
+                    const medPlainSwales = terrainFBM(x * 0.62, z * 0.62, terrainSeed + 41.7, 3) * 0.065;
+                    const microPlainRough = terrainFBM(x * 1.45, z * 1.45, terrainSeed + 83.2, 2) * 0.025;
+                    const ridgeOrganic = terrainFBM(x * 0.55, z * 0.55, terrainSeed + 127.5, 3) * 0.08 * xProfile;
+
+                    const edgeFade = Math.min(1.0, Math.min(
+                        (BOX_W / 2 - Math.abs(x)) / 1.2,
+                        (BOX_D / 2 - Math.abs(z)) / 1.2
+                    ));
+                    const randomRelief = (largePlainRelief + medPlainSwales + microPlainRough) * plainWeight * Math.max(0.25, edgeFade) + ridgeOrganic;
+                    const totalH = Math.max(plainEdgeH, baseH + randomRelief);
+
+                    const onEmbankment = (baseH - plainH) > 0.18;
+                    const gravelNoise = terrainFBM(x * 0.75, z * 0.75, terrainSeed + 211.4, 2);
+                    const gravelPatch = (onEmbankment && gravelNoise > 0.18) ? THREE.MathUtils.clamp(0.22 + gravelNoise * 0.45, 0.04, 0.58) : 0.04;
+                    const sandNoise = terrainFBM(x * 0.48, z * 0.48, terrainSeed + 307.9, 3);
+                    const sandRatio = THREE.MathUtils.clamp(0.46 + 0.16 * sandNoise, 0.30, 0.62);
 
                     const movableThickness = Math.max(0, totalH - 0.06);
                     sandLayer[idx] = movableThickness * sandRatio;
@@ -879,7 +1157,7 @@
 
             if (!silent) {
                 playSound('sprinkle');
-                showToast('已重塑條狀土堤與廣闊沖積平原');
+                showToast('已重塑加高條狀土堤與隨機起伏沖積平原');
             }
         }
 
@@ -1039,15 +1317,12 @@
                     let maxSlope = 0;
                     const flowTargets = [];
 
-                    // 區分山坡（高度 > 0.42 含左側陡坡與右側緩坡，集中下切形成 V 形谷）與山腳緩平沖積平原（呈放射扇形散開）
-                    const isHillslopeZone = bedCurr > 0.42;
-                    const flowExponent = isHillslopeZone ? 3.8 : 1.05;
-
-                    // 【2. 平原曲流慣性】：獲取上一幀流經此格的慣性方向，促使河道在轉彎處產生自然蜿蜒擺動
                     const prevVx = flowDirX[idx];
                     const prevVz = flowDirZ[idx];
                     const hasInertia = Math.hypot(prevVx, prevVz) > 0.05;
 
+                    // 以局部地形/水面坡度平順區分「陡峭山坡」與「緩平沖積平原」，避免硬性高度門檻造成平原丘陵誤判
+                    let maxLocalBedSlope = 0;
                     for (let dj = -1; dj <= 1; dj++) {
                         for (let di = -1; di <= 1; di++) {
                             if (di === 0 && dj === 0) continue;
@@ -1060,22 +1335,30 @@
                             const surfNeighbor = Math.max(nBed, POND_WATER_LEVEL) + waterDepth[nIdx] * 0.92;
                             const isDiag = (di !== 0 && dj !== 0);
                             const dist = isDiag ? 1.414 : 1.0;
+                            const bedSlope = Math.abs(bedCurr - nBed) / (dist * DX);
+                            if (bedSlope > maxLocalBedSlope) maxLocalBedSlope = bedSlope;
+
                             const slope = (surfCurr - surfNeighbor) / dist;
                             if (slope > 0.00015) {
                                 const isoFactor = isDiag ? 0.88 : 1.0;
+                                const slopeSteep = THREE.MathUtils.clamp((slope - 0.03) / 0.32, 0.0, 1.0);
+                                const localExp = 1.15 + slopeSteep * 2.45;
                                 // 在緩平的沖積平原上，加入水流慣性偏折權重，讓直河道自然扭動演化成曲流
                                 let inertiaBias = 1.0;
-                                if (!isHillslopeZone && hasInertia) {
+                                if (slopeSteep < 0.45 && hasInertia) {
                                     const dirAlignment = (di / dist) * prevVx + (dj / dist) * prevVz;
-                                    inertiaBias = 1.0 + Math.max(0, dirAlignment) * 0.45;
+                                    inertiaBias = 1.0 + Math.max(0, dirAlignment) * (0.50 * (1.0 - slopeSteep));
                                 }
-                                const weight = Math.pow(slope, flowExponent) * isoFactor * inertiaBias;
+                                const weight = Math.pow(slope, localExp) * isoFactor * inertiaBias;
                                 totalPositiveSlope += weight;
                                 if (slope > maxSlope) maxSlope = slope;
                                 flowTargets.push({ di, dj, ni, nj, nIdx, weight, slope });
                             }
                         }
                     }
+
+                    const slopeSteepness = THREE.MathUtils.clamp((Math.max(maxSlope, maxLocalBedSlope * 0.35) - 0.04) / 0.34, 0.0, 1.0);
+                    const isHillslopeZone = slopeSteepness > 0.35;
 
                     // 【1. 向源侵蝕（Headward Erosion）與分水嶺後退】：
                     // 當坡面或河谷源頭形成陡峭跌水坎（上坡鄰居高出本處許多）時，源頭會向上坡崩塌並切穿分水嶺
@@ -1091,11 +1374,11 @@
                                 const headcutStep = uBed - bedCurr;
                                 // 上坡壁過陡時產生向源侵蝕，將分水嶺/谷頭土砂向下崩落進入水流搬運
                                 if (headcutStep > 0.16 && (soilLayer[uIdx] + sandLayer[uIdx]) > 0.04) {
-                                    const headwardRate = Math.min(0.0018, (headcutStep - 0.16) * w * 0.035);
+                                    const headwardRate = Math.min(0.0020, (headcutStep - 0.16) * w * 0.038);
                                     const totalU = soilLayer[uIdx] + sandLayer[uIdx];
                                     const uSandFrac = sandLayer[uIdx] / totalU;
-                                    const erodedHeadSand = Math.min(sandLayer[uIdx] * 0.02, headwardRate * uSandFrac);
-                                    const erodedHeadSoil = Math.min(soilLayer[uIdx] * 0.02, headwardRate * (1 - uSandFrac));
+                                    const erodedHeadSand = Math.min(sandLayer[uIdx] * 0.022, headwardRate * uSandFrac);
+                                    const erodedHeadSoil = Math.min(soilLayer[uIdx] * 0.022, headwardRate * (1 - uSandFrac));
                                     sandLayer[uIdx] -= erodedHeadSand;
                                     soilLayer[uIdx] -= erodedHeadSoil;
                                     nextSuspSand[idx] += erodedHeadSand;
@@ -1107,65 +1390,67 @@
 
                     // 進入靜水湖盆（三角洲水域）時，水體阻力使有效搬運能量大幅衰減，迫使泥沙在河口堆積成三角洲
                     const lakeBrake = isInLakeDelta ? Math.max(0.08, 1.0 - pondSubmerge * 18.0) : 1.0;
-                    const streamPower = w * maxSlope * 0.24 * lakeBrake * simParams.streamForce;
-                    const channelShear = Math.pow(w, 1.35) * (0.014 + maxSlope * 0.18) * lakeBrake * simParams.streamForce;
+                    const streamPower = w * maxSlope * 0.26 * lakeBrake * simParams.streamForce;
+                    const channelShear = Math.pow(w, 1.38) * (0.012 + maxSlope * 0.20) * lakeBrake * simParams.streamForce;
                     const effectivePower = streamPower + channelShear;
 
                     const netFanDeposit = Math.max(0, (sandLayer[idx] - initSandLayer[idx]) + (soilLayer[idx] - initSoilLayer[idx]));
                     const isAlluvialFan = netFanDeposit > 0.005;
-                    const isAlluvialPlain = initHeight[idx] < 0.42;
+                    const isAlluvialPlain = slopeSteepness < 0.25;
                     const isLooseLowland = isAlluvialFan || isAlluvialPlain;
-                    const isGentleSlope = !isLooseLowland && maxSlope < 0.36;
-                    const isActiveChannel = !isInLakeDelta && w > 0.018 && maxSlope > 0.0005;
+                    const isGentleSlope = !isLooseLowland && maxSlope < 0.38;
 
-                    // 連續流體搬運能力與抗侵蝕差異模型（兼顧陡坡深切與緩坡細泥土自然沖刷搬運）
+                    // 連續流體剪應力與沉降平衡模型（坡度陡時強力下切，出山口坡度驟降時粗沙快速堆積成扇，細泥土隨水流遠距沉降）
                     const hardnessFactor = simParams.soilHardness;
-                    const sandErodeThreshold = (isLooseLowland ? 0.00007 : (isGentleSlope ? 0.00011 : 0.00018)) * hardnessFactor;
+                    const sandErodeThreshold = (isLooseLowland ? 0.00010 : (isGentleSlope ? 0.00014 : 0.00020)) * hardnessFactor;
                     const sandCapacity = isInLakeDelta
-                        ? 0.00002
+                        ? 0.000015
                         : (isLooseLowland
-                            ? Math.max(0, (effectivePower - 0.00005) * 1.95 + Math.max(0, w - 0.013) * 0.032)
-                            : Math.max(0, (effectivePower - 0.00010) * 1.65 + Math.max(0, w - 0.016) * 0.025));
+                            ? Math.max(0, (effectivePower - 0.00008) * 1.55 + Math.max(0, w - 0.018) * 0.022)
+                            : Math.max(0, (effectivePower - 0.00011) * 1.85 + Math.max(0, w - 0.015) * 0.026));
 
                     const soilCapacity = isInLakeDelta
-                        ? Math.max(0.0001, effectivePower * 0.65)
-                        : Math.max(0, effectivePower * 5.40 + w * 0.052);
+                        ? Math.max(0.00008, effectivePower * 0.55)
+                        : Math.max(0, effectivePower * 5.60 + w * 0.056);
+
                     // 地表粗化保護機制（Armoring Effect）：
                     // 剛接觸水流時表層鬆散沙土極易被沖刷；隨著累計沖刷時間拉長與沙土流失，表層礫石比例不可逆地升高形成護面，使後續侵蝕顯著趨緩
                     const cumulativeErosion = Math.max(0, (initSandLayer[idx] - sandLayer[idx]) + (initSoilLayer[idx] - soilLayer[idx]));
                     const effectiveGravel = isLooseLowland
                         ? gravelLayer[idx]
-                        : Math.min(0.97, gravelLayer[idx] + cumulativeErosion * 1.45);
+                        : Math.min(0.97, gravelLayer[idx] + cumulativeErosion * 1.40);
                     const surfaceFreshness = isLooseLowland
                         ? 1.0
-                        : (0.42 + 1.45 * Math.exp(-cumulativeErosion * 6.5));
+                        : (0.42 + 1.45 * Math.exp(-cumulativeErosion * 6.0));
 
-                    const ridgeErosionPace = ((isGentleSlope ? 0.48 : 0.38) * surfaceFreshness) / hardnessFactor;
-                    const lowlandErosionPace = 0.62 / hardnessFactor;
+                    const ridgeErosionPace = ((isGentleSlope ? 0.48 : 0.40) * surfaceFreshness) / hardnessFactor;
+                    const lowlandErosionPace = 0.58 / hardnessFactor;
 
-                    // --- 階段 A：粗沙 (Sand) 的侵蝕、沿平原河道搬運、入海口三角洲與淺水區堆積 ---
-                    if (isInLakeDelta || (carrySand > sandCapacity && !isActiveChannel)) {
-                        const excessSand = isInLakeDelta ? carrySand : (carrySand - sandCapacity);
-                        const depositRatio = isInLakeDelta ? 0.52 : (w < 0.016 ? 0.32 : 0.10);
-                        const actualDep = Math.min(nextSuspSand[idx], excessSand * depositRatio);
+                    // --- 階段 A：粗沙 (Sand) 的侵蝕、沿平原河道搬運與坡腳沖積扇自然沉降 ---
+                    if (isInLakeDelta || carrySand > sandCapacity || flowTargets.length === 0) {
+                        const excessSand = isInLakeDelta ? carrySand : Math.max(0, carrySand - sandCapacity);
+                        // 坡度越緩、水越淺，粗沙沉降越快，自然在坡腳形成扇形堆積體
+                        const settleRate = isInLakeDelta
+                            ? 0.55
+                            : (flowTargets.length === 0 ? 0.45 : THREE.MathUtils.clamp(0.14 + (1.0 - slopeSteepness) * 0.22 + (w < 0.018 ? 0.16 : 0.0), 0.12, 0.52));
+                        const actualDep = Math.min(nextSuspSand[idx], excessSand * settleRate);
                         nextSuspSand[idx] -= actualDep;
                         sandLayer[idx] += actualDep;
                     } else if (sandLayer[idx] > 0.004 && effectivePower > sandErodeThreshold) {
                         const armorShield = Math.max(0.06, Math.pow(1.0 - effectiveGravel, 1.45));
                         const room = Math.max(0.0028, sandCapacity - carrySand);
-                        const looseSoilBoost = isAlluvialFan ? 2.5 : (isAlluvialPlain ? 2.0 : 1.0);
+                        const looseSoilBoost = isAlluvialFan ? 2.1 : (isAlluvialPlain ? 1.75 : 1.0);
                         const pace = isLooseLowland ? lowlandErosionPace : ridgeErosionPace;
-                        // 山坡區中心水深越集中下切越深，形成銳利 V 型谷底部
                         const channelFocus = (1.0 + Math.min(4.6, w * 22.0)) * looseSoilBoost;
                         const erodeSand = Math.min(
-                            sandLayer[idx] * (isLooseLowland ? 0.017 : 0.0105 * surfaceFreshness),
+                            sandLayer[idx] * (isLooseLowland ? 0.015 : 0.011 * surfaceFreshness),
                             room * 0.24,
-                            effectivePower * 0.068 * armorShield * channelFocus * pace
+                            effectivePower * 0.070 * armorShield * channelFocus * pace
                         );
                         sandLayer[idx] -= erodeSand;
                         nextSuspSand[idx] += erodeSand;
                         if (!isLooseLowland && erodeSand > 0) {
-                            gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSand * 1.45);
+                            gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSand * 1.40);
                         }
 
                         if (erodeSand > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < 480) {
@@ -1173,35 +1458,35 @@
                         }
                     }
 
-                    // --- 階段 B：細泥土 (Soil) 的侵蝕、河口三角洲前緣沉積與遠距漸進自然沉積 ---
+                    // --- 階段 B：細泥土 (Soil) 的侵蝕、遠距懸浮搬運與緩流沉積 ---
                     const distToBorder = Math.min(i - 2, NX - 3 - i, j - 2, NZ - 3 - j);
                     const nearEdgeFactor = distToBorder < 8 ? (1.0 - distToBorder / 8.0) : 0.0;
                     const isAtEdge = (i <= 3 || i >= NX - 4 || j <= 3 || j >= NZ - 4);
-                    if (isAtEdge || isInLakeDelta || (carrySoil > soilCapacity && !isActiveChannel) || flowTargets.length === 0) {
+                    if (isAtEdge || isInLakeDelta || carrySoil > soilCapacity || flowTargets.length === 0) {
                         const excessSoil = Math.max(0, carrySoil - soilCapacity);
                         const depositSoil = isAtEdge
                             ? carrySoil * 0.45
                             : (isInLakeDelta
                                 ? carrySoil * 0.34
-                                : (flowTargets.length === 0 ? carrySoil * 0.28 : excessSoil * (0.18 + nearEdgeFactor * 0.25)));
+                                : (flowTargets.length === 0 ? carrySoil * 0.26 : excessSoil * (0.14 + nearEdgeFactor * 0.24)));
                         const actualDep = Math.min(nextSuspSoil[idx], depositSoil);
                         nextSuspSoil[idx] -= actualDep;
                         soilLayer[idx] += actualDep;
                     } else if (soilLayer[idx] > 0.004 && effectivePower > 0.000004) {
                         const armorShield = Math.max(0.06, Math.pow(1.0 - effectiveGravel, 1.45));
                         const room = Math.max(0.0042, soilCapacity - carrySoil);
-                        const looseSoilBoost = isAlluvialFan ? 2.3 : (isAlluvialPlain ? 1.85 : (isGentleSlope ? 1.45 : 1.0));
+                        const looseSoilBoost = isAlluvialFan ? 2.1 : (isAlluvialPlain ? 1.75 : (isGentleSlope ? 1.45 : 1.0));
                         const pace = isLooseLowland ? lowlandErosionPace : ridgeErosionPace;
                         const channelFocus = (1.0 + Math.min(4.2, w * 19.0)) * looseSoilBoost;
                         const erodeSoil = Math.min(
-                            soilLayer[idx] * (isLooseLowland ? 0.021 : 0.0135 * surfaceFreshness),
+                            soilLayer[idx] * (isLooseLowland ? 0.019 : 0.014 * surfaceFreshness),
                             room * 0.26,
                             effectivePower * 0.125 * armorShield * channelFocus * pace
                         );
                         soilLayer[idx] -= erodeSoil;
                         nextSuspSoil[idx] += erodeSoil;
                         if (!isLooseLowland && erodeSoil > 0) {
-                            gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSoil * 1.45);
+                            gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSoil * 1.40);
                         }
                         pondTurbidity = Math.min(1.0, pondTurbidity + erodeSoil * 0.25);
 
@@ -1212,9 +1497,9 @@
 
                     // --- 階段 C：多向放射扇形懸浮搬運、平原曲流凹凸岸不對稱作用、與沖積扇改道 ---
                     if (flowTargets.length > 0 && totalPositiveSlope > 0 && !isAtEdge) {
-                        const waterTransfer = isHillslopeZone ? 0.72 : (isInLakeDelta ? 0.35 : 0.56);
-                        const sandTransfer = isHillslopeZone ? 0.66 : (isInLakeDelta ? 0.22 : 0.52);
-                        const soilTransfer = isHillslopeZone ? 0.78 : (isInLakeDelta ? 0.38 : 0.66);
+                        const waterTransfer = isInLakeDelta ? 0.35 : (0.54 + slopeSteepness * 0.18);
+                        const sandTransfer = isInLakeDelta ? 0.22 : (0.48 + slopeSteepness * 0.18);
+                        const soilTransfer = isInLakeDelta ? 0.38 : (0.64 + slopeSteepness * 0.14);
 
                         const totalMovedW = w * waterTransfer;
                         let totalMovedSand = nextSuspSand[idx] * sandTransfer;
@@ -1282,7 +1567,7 @@
                                 [i - dirZ, j + dirX],
                                 [i + dirZ, j - dirX]
                             ];
-                            const bankDepositFrac = isAlluvialFan ? 0.068 : 0.045;
+                            const bankDepositFrac = isAlluvialFan ? 0.032 : 0.020;
                             const bankSand = totalMovedSand * bankDepositFrac;
                             const bankSoil = totalMovedSoil * (bankDepositFrac * 0.65);
 
@@ -1292,7 +1577,8 @@
                                 const bj = bankCoords[b][1];
                                 if (bi > 2 && bi < NX - 3 && bj > 2 && bj < NZ - 3) {
                                     const bIdx = bj * NX + bi;
-                                    if (waterDepth[bIdx] < w * 0.78) {
+                                    const bBed = 0.06 + soilLayer[bIdx] + sandLayer[bIdx];
+                                    if (waterDepth[bIdx] < w * 0.78 && bBed < bedCurr + 0.025) {
                                         sandLayer[bIdx] += bankSand * 0.5;
                                         soilLayer[bIdx] += bankSoil * 0.5;
                                         depositedBankCount++;
@@ -1356,14 +1642,17 @@
             updatePebblesPhysics();
 
             pondTurbidity = Math.max(0, pondTurbidity - 0.0004);
-            const pondCol = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0x6b3e26), pondTurbidity * 0.88);
-            downstreamPondMesh.material.color.copy(pondCol);
-            downstreamPondMesh.material.opacity = 0.56 + pondTurbidity * 0.30;
+            if (pondUniforms) {
+                pondUniforms.uTurbidity.value = pondTurbidity;
+            }
 
             syncTerrainGeometry();
         }
 
         function relaxAlluvialFans() {
+            // 停水後乾燥的沖積扇與河道應永久保留侵蝕地形，不應自行癒合或填平河道
+            if (flowLevel === 0 && !enableAreaRain) return;
+
             const dSand = new Float32Array(gridCount);
             const dSoil = new Float32Array(gridCount);
             const dirs = [
@@ -1376,19 +1665,29 @@
                     const idx = j * NX + i;
                     const currH = 0.06 + soilLayer[idx] + sandLayer[idx];
                     const netDep = currH - initHeight[idx];
-                    if (netDep <= 0.010) continue;
+                    if (netDep <= 0.008) continue;
 
-                    // 適度保留沖積扇與平原河道起伏，僅對過陡的局部堆積做輕微潤飾
-                    const thresholdDiff = 0.026;
-                    const smoothRate = 0.018;
+                    // 計算周圍平均高度：僅針對「凸出於周圍的孤立尖峰」做平滑，絕不填平河道凹槽
+                    let nSum = 0;
+                    let wSum = 0;
+                    for (let d = 0; d < 8; d++) {
+                        const nIdx = (j + dirs[d][1]) * NX + (i + dirs[d][0]);
+                        const wt = dirs[d][2];
+                        nSum += (0.06 + soilLayer[nIdx] + sandLayer[nIdx]) * wt;
+                        wSum += wt;
+                    }
+                    const avgNeighborH = nSum / wSum;
+                    if (currH - avgNeighborH <= 0.012) continue;
+
+                    const thresholdDiff = 0.016;
+                    const smoothRate = 0.045;
 
                     for (let d = 0; d < 8; d++) {
                         const ni = i + dirs[d][0];
                         const nj = j + dirs[d][1];
                         const weight = dirs[d][2];
                         const nIdx = nj * NX + ni;
-                        // 保護水流經過的河道凹槽與微溝谷不被抹平
-                        if (waterDepth[nIdx] > 0.018 || waterDepth[idx] > 0.018) continue;
+                        if (waterDepth[nIdx] > 0.012) continue;
 
                         const nH = 0.06 + soilLayer[nIdx] + sandLayer[nIdx];
                         const diff = currH - nH;
@@ -1432,8 +1731,13 @@
                         if (totalMovable <= 0.004) continue;
 
                         const currH = 0.06 + totalMovable;
-                        // 維持濕潤黏性土壁的斜直休止角（約 58° 崩落門檻），讓河谷兩側壁面呈現對稱斜直的 V 型剖面而非寬平 U 型槽
-                        const reposeSlope = (1.62 + gravelLayer[idx] * 0.38) / Math.pow(simParams.collapseIntensity, 0.35);
+                        // 區分「高處緊實土堤」與「鬆散沖積扇堆積/平原」：
+                        // 鬆散沙土休止角約 25° (reposeSlope ~ 0.46)，避免沖積扇產生不自然的 58° 尖銳鋸齒狀突起；緊實土堤維持 ~56° 形成 V 型深谷
+                        const isLooseDeposit = (currH - initHeight[idx]) > 0.008 || initHeight[idx] < 0.72;
+                        const isWetBank = waterDepth[idx] > 0.006 || waterDepth[idx - 1] > 0.010 || waterDepth[idx + 1] > 0.010 || waterDepth[idx - NX] > 0.010 || waterDepth[idx + NX] > 0.010;
+                        const baseRepose = isLooseDeposit ? 0.46 : (1.48 + gravelLayer[idx] * 0.35);
+                        const wetFactor = isWetBank ? (isLooseDeposit ? 0.85 : 0.80) : 1.0;
+                        const reposeSlope = (baseRepose * wetFactor) / Math.pow(simParams.collapseIntensity, 0.35);
 
                         let maxOver = 0;
                         let excessSum = 0;
@@ -1458,7 +1762,8 @@
 
                         if (outflows.length > 0 && excessSum > 0) {
                             const safeCap = maxOver * 0.25;
-                            const slideAmount = Math.min(totalMovable * 0.20, excessSum * 0.06 * simParams.collapseIntensity, safeCap);
+                            const collapseRate = isLooseDeposit ? 0.11 : 0.06;
+                            const slideAmount = Math.min(totalMovable * 0.22, excessSum * collapseRate * simParams.collapseIntensity, safeCap);
                             const sandFrac = sandLayer[idx] / totalMovable;
 
                             for (let k = 0; k < outflows.length; k++) {
@@ -1610,25 +1915,23 @@
             }
 
             const dropCount = flowLevel === 3 ? 6 : (flowLevel === 2 ? 4 : 2);
-            const dropGeo = new THREE.SphereGeometry(0.038, 6, 6);
-            const dropMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
 
             for (let k = 0; k < dropCount; k++) {
-                const m = new THREE.Mesh(dropGeo, dropMat);
+                const m = new THREE.Mesh(nozzleDropGeo, nozzleDropMat);
                 const spread = radius * 0.8;
                 m.position.set(
                     wx + (Math.random() - 0.5) * spread,
-                    5.52 - Math.random() * 0.2,
+                    nozzlePos.y - 0.33 - Math.random() * 0.2,
                     wz + 0.16 + (Math.random() - 0.5) * spread
                 );
                 scene.add(m);
                 waterDrops.push({
                     mesh: m,
                     vx: (Math.random() - 0.5) * 0.02,
-                    vy: -0.14 - Math.random() * 0.04,
+                    vy: -0.15 - Math.random() * 0.04,
                     vz: (Math.random() - 0.5) * 0.02,
                     onGround: false,
-                    life: 1.15
+                    life: 1.35
                 });
             }
         }
@@ -1642,22 +1945,20 @@
                 }
             }
 
-            const dropGeo = new THREE.SphereGeometry(0.032, 5, 5);
-            const dropMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72 });
             const rainDropsCount = flowLevel === 3 ? 20 : 12;
             for (let k = 0; k < rainDropsCount; k++) {
                 const rx = (Math.random() - 0.5) * (BOX_W - 1.2);
                 const rz = (Math.random() - 0.5) * (BOX_D - 1.2);
-                const m = new THREE.Mesh(dropGeo, dropMat);
-                m.position.set(rx, 5.4 + Math.random() * 0.9, rz);
+                const m = new THREE.Mesh(rainDropGeo, rainDropMat);
+                m.position.set(rx, 6.8 + Math.random() * 0.9, rz);
                 scene.add(m);
                 waterDrops.push({
                     mesh: m,
                     vx: 0,
-                    vy: -0.17 - Math.random() * 0.04,
+                    vy: -0.18 - Math.random() * 0.04,
                     vz: 0,
                     onGround: false,
-                    life: 1.05
+                    life: 1.25
                 });
             }
         }
@@ -1707,52 +2008,90 @@
         function syncTerrainGeometry() {
             const posAttr = terrainGeo.attributes.position;
             const colAttr = terrainGeo.attributes.color;
+            const waterPosAttr = waterGeo ? waterGeo.attributes.position : null;
 
             const cSoil = new THREE.Color(0x522e19);      // 深咖啡色細泥土
             const cSand = new THREE.Color(0xebb35a);      // 亮金黃色粗沙
             const cGravel = new THREE.Color(0x78716c);    // 灰褐色礫石護面
-            const cWater = new THREE.Color(0x0ea5e9);     // 鮮明清澈流水藍
-            const cMuddyWater = new THREE.Color(0x0284c7); // 下游帶泥微濁青藍水色
 
             for (let k = 0; k < gridCount; k++) {
                 const s = soilLayer[k];
                 const sa = sandLayer[k];
                 const w = waterDepth[k];
-                const totalY = 0.06 + s + sa + Math.min(0.14, w * 0.42);
+                const bedY = 0.06 + s + sa;
 
-                posAttr.setY(k, totalY);
+                posAttr.setY(k, bedY);
 
                 const sum = s + sa + 1e-5;
                 const sandFrac = sa / sum;
                 const col = cSoil.clone().lerp(cSand, sandFrac);
 
-                // 鮮明標示「粗沙沖積扇 (亮金黃)」與「邊緣細泥土堆積帶 (深黑褐)」
+                // 平順自然地呈現「粗沙沖積扇 (暖金黃沙)」與「外緣細泥土堆積帶 (深褐濕泥)」
                 const depSand = sa - initSandLayer[k];
                 const depSoil = s - initSoilLayer[k];
-                if (depSand > 0.006) {
-                    col.lerp(new THREE.Color(0xfacc15), Math.min(0.85, depSand * 4.5));
+                if (depSand > 0.004) {
+                    col.lerp(new THREE.Color(0xeab308), Math.min(0.76, Math.pow(depSand * 3.8, 0.85)));
                 }
-                if (depSoil > 0.006) {
-                    col.lerp(new THREE.Color(0x36190a), Math.min(0.88, depSoil * 4.5));
+                if (depSoil > 0.004) {
+                    col.lerp(new THREE.Color(0x3b1d0c), Math.min(0.82, Math.pow(depSoil * 3.8, 0.85)));
                 }
 
                 if (gravelLayer[k] > 0.15) {
                     col.lerp(cGravel, Math.min(0.65, gravelLayer[k] * 0.7));
                 }
 
-                if (w > 0.0006) {
-                    const wetFactor = Math.min(0.94, Math.pow(w * 28.0, 0.68));
-                    const streamCol = cWater.clone().lerp(cMuddyWater, Math.min(0.65, (1 - sandFrac) * 0.75));
-                    col.lerp(streamCol, wetFactor);
+                // 濕潤沙土自然變深，讓河道底床在半透明水層下呈現真實濕潤質感
+                if (w > 0.0005) {
+                    const wetDarken = Math.min(0.42, Math.pow(w * 28.0, 0.5) * 0.42);
+                    col.multiplyScalar(1.0 - wetDarken);
                 }
 
                 colAttr.setXYZ(k, col.r, col.g, col.b);
+
+                // 更新水體 DataTexture (RGBA: 非線性水深, 流向X, 流向Z, 懸浮泥沙混濁度)
+                if (waterDataArray) {
+                    const wNorm = Math.pow(Math.min(1.0, w / 0.25), 0.55);
+                    const fxNorm = THREE.MathUtils.clamp(flowDirX[k] * 0.5 + 0.5, 0.0, 1.0);
+                    const fzNorm = THREE.MathUtils.clamp(flowDirZ[k] * 0.5 + 0.5, 0.0, 1.0);
+                    const turbNorm = Math.min(1.0, suspendedSoil[k] * 28.0 + suspendedSand[k] * 14.0);
+
+                    const p4 = k * 4;
+                    waterDataArray[p4] = Math.round(wNorm * 255);
+                    waterDataArray[p4 + 1] = Math.round(fxNorm * 255);
+                    waterDataArray[p4 + 2] = Math.round(fzNorm * 255);
+                    waterDataArray[p4 + 3] = Math.round(turbNorm * 255);
+                }
+
+                // 更新獨立水面網格高程 (乾地向下收斂避免破圖，濕區與岸線邊緣平滑覆蓋於河床上方)
+                if (waterPosAttr) {
+                    if (w > 0.0003) {
+                        const waterLift = Math.min(0.16, 0.006 + Math.pow(w, 0.72) * 0.28);
+                        waterPosAttr.setY(k, bedY + waterLift);
+                    } else {
+                        const i = k % NX;
+                        const j = (k - i) / NX;
+                        let nearWet = false;
+                        if (i > 0 && waterDepth[k - 1] > 0.0003) nearWet = true;
+                        else if (i < NX - 1 && waterDepth[k + 1] > 0.0003) nearWet = true;
+                        else if (j > 0 && waterDepth[k - NX] > 0.0003) nearWet = true;
+                        else if (j < NZ - 1 && waterDepth[k + NX] > 0.0003) nearWet = true;
+                        waterPosAttr.setY(k, nearWet ? bedY + 0.002 : bedY - 0.035);
+                    }
+                }
             }
 
             posAttr.needsUpdate = true;
             colAttr.needsUpdate = true;
             terrainGeo.computeVertexNormals();
             updateTerrainSkirt();
+
+            if (waterDataTex) {
+                waterDataTex.needsUpdate = true;
+            }
+            if (waterPosAttr) {
+                waterPosAttr.needsUpdate = true;
+                waterGeo.computeVertexNormals();
+            }
         }
 
         // ============================================================================
@@ -1823,24 +2162,34 @@
             isDrawerCollapsed = !isDrawerCollapsed;
             const content = document.getElementById('drawer-content');
             const toggleText = document.getElementById('drawer-toggle-text');
+            const toggleTextMobile = document.getElementById('drawer-toggle-text-mobile');
             const drawer = document.getElementById('control-drawer');
-            const titleText = document.getElementById('drawer-title-text');
+            const expandTab = document.getElementById('drawer-expand-tab');
 
             if (isDrawerCollapsed) {
-                content.classList.add('hidden');
-                drawer.classList.remove('md:w-64');
-                drawer.classList.add('md:w-28');
-                if (titleText) titleText.classList.add('hidden');
-                toggleText.textContent = '展開面板 ▲';
+                content.classList.add('hidden', 'md:flex');
+                drawer.classList.remove('md:w-64', 'md:border-r');
+                drawer.classList.add('md:w-0', 'md:border-r-0');
+                if (toggleText) toggleText.textContent = '展開 ▶';
+                if (toggleTextMobile) toggleTextMobile.textContent = '展開面板 ▲';
+                if (expandTab) {
+                    expandTab.classList.remove('opacity-0', 'pointer-events-none');
+                    expandTab.classList.add('opacity-100');
+                }
             } else {
                 content.classList.remove('hidden');
-                drawer.classList.remove('md:w-28');
-                drawer.classList.add('md:w-64');
-                if (titleText) titleText.classList.remove('hidden');
-                toggleText.textContent = '收合 ▼';
+                drawer.classList.remove('md:w-0', 'md:border-r-0');
+                drawer.classList.add('md:w-64', 'md:border-r');
+                if (toggleText) toggleText.textContent = '◀ 收合';
+                if (toggleTextMobile) toggleTextMobile.textContent = '收合 ▼';
+                if (expandTab) {
+                    expandTab.classList.add('opacity-0', 'pointer-events-none');
+                    expandTab.classList.remove('opacity-100');
+                }
             }
             playSound('tap');
-            setTimeout(onWindowResize, 220);
+            setTimeout(onWindowResize, 160);
+            setTimeout(onWindowResize, 320);
         }
 
         function toggleInfoCard() {
@@ -1881,11 +2230,11 @@
 
         function moveNozzleTo(side) {
             if (side === 'summit') {
-                nozzlePos.set(0.0, 5.85, 0.0);
+                nozzlePos.set(0.0, 7.25, 0.0);
             } else if (side === 'steep') {
-                nozzlePos.set(-1.35, 5.85, 0.0);
+                nozzlePos.set(-1.35, 7.25, 0.0);
             } else {
-                nozzlePos.set(1.85, 5.85, 0.0);
+                nozzlePos.set(1.85, 7.25, 0.0);
             }
             nozzleGroup.position.copy(nozzlePos);
             if (flowLevel === 0) setFlowLevel(2);
@@ -2168,18 +2517,27 @@
             if (!renderer || !camera) return;
             const width = container.clientWidth;
             const height = container.clientHeight;
+            if (width <= 0 || height <= 0) return;
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
-            renderer.setSize(width, height);
+            renderer.setSize(width, height, false);
         }
         window.addEventListener('resize', onWindowResize);
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(() => onWindowResize()).observe(container);
+        }
 
         // ============================================================================
         // 6. 主動畫迴圈
         // ============================================================================
         let uiFrameCounter = 0;
+        const simStartTime = performance.now();
         function animateLoop() {
             requestAnimationFrame(animateLoop);
+
+            const elapsedSec = (performance.now() - simStartTime) * 0.001;
+            if (waterUniforms) waterUniforms.uTime.value = elapsedSec;
+            if (pondUniforms) pondUniforms.uTime.value = elapsedSec;
 
             stepErosionPhysics();
 
