@@ -313,10 +313,10 @@
         const container = document.getElementById('canvas-container');
         const canvas = document.getElementById('erosion-canvas');
 
-        // 網格解析度與擴大沙箱尺寸 (進一步擴大沖積平原空間，讓河道能充分延伸發展)
-        const NX = 148;
+        // 網格解析度與向海延伸沙箱尺寸 (擴大沖積平原與濱海淺海盆，觀察沙灘與河口三角洲發育)
+        const NX = 210;
         const NZ = 92;
-        const BOX_W = 28.0;
+        const BOX_W = 40.0;
         const BOX_D = 17.2;
         const DX = BOX_W / (NX - 1);
         const DZ = BOX_D / (NZ - 1);
@@ -340,7 +340,7 @@
         let sedimentGrains = [];
         let waterDrops = [];
         let downstreamPondMesh;
-        const POND_WATER_LEVEL = 0.135; // 湖盆基準水位 (用於入水口三角洲沉積判定)
+        const POND_WATER_LEVEL = 0.24; // 海平面基準水位 (用於海濱沙灘與入海口三角洲沉積判定)
         let pondTurbidity = 0.0;
 
         // 實驗控制狀態
@@ -376,8 +376,8 @@
         // 澆水噴頭位置
         let nozzlePos = new THREE.Vector3(0.0, 7.25, 0.0);
 
-        // 相機軌道與觸控互動狀態 (配合較高土堤與擴大沙盤調整視距)
-        let camSpherical = { radius: 27.0, theta: 0.0, phi: 0.78 };
+        // 相機軌道與觸控互動狀態 (配合向海延伸後的沙盤調整視距)
+        let camSpherical = { radius: 33.5, theta: 0.0, phi: 0.78 };
         let camTarget = new THREE.Vector3(0, 1.35, 0.0);
         let activePointers = new Map();
         let isDraggingNozzle = false;
@@ -385,7 +385,7 @@
         let isOrbiting = false;
         let lastOrbitPos = { x: 0, y: 0 };
         let initialPinchDist = 0;
-        let initialPinchRadius = 27.0;
+        let initialPinchRadius = 33.5;
 
         // 音效合成器
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -459,8 +459,8 @@
             sunLight.shadow.mapSize.width = 2048;
             sunLight.shadow.mapSize.height = 2048;
             sunLight.shadow.camera.near = 2;
-            sunLight.shadow.camera.far = 42;
-            const d = 16.5;
+            sunLight.shadow.camera.far = 52;
+            const d = 22.5;
             sunLight.shadow.camera.left = -d;
             sunLight.shadow.camera.right = d;
             sunLight.shadow.camera.top = d;
@@ -473,7 +473,7 @@
             scene.add(fillLight);
 
             // 實驗桌底板
-            const deskGeo = new THREE.BoxGeometry(44, 0.6, 32);
+            const deskGeo = new THREE.BoxGeometry(56, 0.6, 32);
             const deskMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
             const deskMesh = new THREE.Mesh(deskGeo, deskMat);
             deskMesh.position.set(0, -0.35, 0);
@@ -592,21 +592,25 @@
                         float eps = 0.05;
                         float nx = (noise2D(p + vec2(eps, 0.0) + vec2(uTime * 0.25, uTime * 0.18)) - n1) / eps;
                         float nz = (noise2D(p + vec2(0.0, eps) + vec2(uTime * 0.25, uTime * 0.18)) - n1) / eps;
-                        vec3 N = normalize(vec3(-nx * 0.045, 1.0, -nz * 0.045));
+                        // 拍岸海浪波紋 (由海側往岸邊推進)
+                        float swellPhase = abs(vWorldPos.x) * 2.4 + uTime * 1.9 + n1 * 1.4;
+                        float swellSlope = cos(swellPhase) * 0.032 * sign(vWorldPos.x);
+                        vec3 N = normalize(vec3(-nx * 0.045 + swellSlope, 1.0, -nz * 0.045));
 
                         vec3 V = normalize(cameraPosition - vWorldPos);
                         vec3 L = normalize(vec3(8.0, 17.0, 10.0));
                         vec3 H = normalize(L + V);
 
                         float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-                        float spec = pow(max(dot(N, H), 0.0), 96.0) * 1.1;
+                        float spec = pow(max(dot(N, H), 0.0), 96.0) * 1.15;
 
-                        vec3 clearCol = vec3(0.06, 0.45, 0.68);
+                        vec3 clearCol = vec3(0.04, 0.42, 0.66);
                         vec3 muddyCol = vec3(0.38, 0.26, 0.16);
-                        vec3 baseCol = mix(clearCol, muddyCol, clamp(uTurbidity * 0.88, 0.0, 1.0));
+                        vec3 baseCol = mix(clearCol, muddyCol, clamp(uTurbidity * 0.85, 0.0, 1.0));
                         vec3 skyCol = vec3(0.55, 0.82, 0.98);
+                        float waveCrest = smoothstep(0.75, 0.98, sin(swellPhase)) * 0.14;
 
-                        vec3 col = mix(baseCol, skyCol, fresnel * 0.55) + vec3(1.0, 0.98, 0.92) * spec;
+                        vec3 col = mix(baseCol, skyCol, fresnel * 0.55) + vec3(0.88, 0.96, 1.0) * waveCrest + vec3(1.0, 0.98, 0.92) * spec;
                         float fogDist = length(cameraPosition - vWorldPos);
                         float fogFactor = clamp(1.0 - exp(-0.014 * 0.014 * fogDist * fogDist), 0.0, 1.0);
                         col = mix(col, vec3(0.043, 0.067, 0.125), fogFactor);
@@ -1012,12 +1016,17 @@
             leftFanLbl.scale.set(3.1, 0.42, 1);
             scene.add(leftFanLbl);
 
-            const edgeMudLbl = createTextSprite('沖積平原外緣細泥土堆積帶', 'rgba(45, 20, 8, 0.94)', '#fed7aa');
-            edgeMudLbl.position.set(-11.4, 0.72, -2.0);
-            edgeMudLbl.scale.set(3.1, 0.42, 1);
+            const edgeMudLbl = createTextSprite('海濱沙灘與河口三角洲堆積', 'rgba(12, 74, 110, 0.94)', '#bae6fd');
+            edgeMudLbl.position.set(-15.2, 0.85, -2.0);
+            edgeMudLbl.scale.set(3.2, 0.44, 1);
             scene.add(edgeMudLbl);
 
-            labelSprites = [summitLbl, steepLbl, gentleLbl, leftFanLbl, edgeMudLbl];
+            const rightBeachLbl = createTextSprite('濱海淺灘與三角洲前緣', 'rgba(12, 74, 110, 0.92)', '#bae6fd');
+            rightBeachLbl.position.set(15.2, 0.85, -2.0);
+            rightBeachLbl.scale.set(3.0, 0.42, 1);
+            scene.add(rightBeachLbl);
+
+            labelSprites = [summitLbl, steepLbl, gentleLbl, leftFanLbl, edgeMudLbl, rightBeachLbl];
         }
 
         function updateCameraTransform() {
@@ -1031,14 +1040,14 @@
         }
 
         function resetCameraView() {
-            camSpherical = { radius: 27.0, theta: 0.0, phi: 0.78 };
+            camSpherical = { radius: 33.5, theta: 0.0, phi: 0.78 };
             camTarget.set(0, 1.35, 0.0);
             updateCameraTransform();
             playSound('tap');
         }
 
         // ============================================================================
-        // 2. 重塑「條狀非對稱土堤」與隨機自然起伏沖積平原地貌
+        // 2. 重塑「條狀非對稱土堤」、隨機起伏沖積平原與濱海淺海盆地貌
         // ============================================================================
         function hash2D(ix, iz, seed) {
             const n = Math.sin(ix * 127.1 + iz * 311.7 + seed * 74.7) * 43758.5453123;
@@ -1093,22 +1102,31 @@
                     const idx = j * NX + i;
 
                     const peakH = 5.65;
-                    const plainTopH = 0.44;
-                    const plainEdgeH = 0.11;
+                    const plainTopH = 0.56;
+                    const shoreX = 13.5;
+                    const shoreH = 0.25;
+                    const seaFloorH = 0.08;
 
-                    // 從山腳向廣闊沖積平原外緣微傾，提供河道自然發育的坡度與厚實可侵蝕底土
-                    const distFromCenterRatio = Math.min(1.0, Math.max(0, (Math.abs(x) - 3.6) / (BOX_W / 2 - 3.6)));
-                    const plainH = plainTopH - (plainTopH - plainEdgeH) * distFromCenterRatio;
+                    // 從山腳向沖積平原外緣緩傾至海岸線 (|x| ~ 13.5)，再平滑過渡進入濱海淺海盆 (|x| ~ 20.0)
+                    const absX = Math.abs(x);
+                    let plainH;
+                    if (absX <= shoreX) {
+                        const plainRatio = Math.min(1.0, Math.max(0, (absX - 3.6) / (shoreX - 3.6)));
+                        plainH = plainTopH - (plainTopH - shoreH) * plainRatio;
+                    } else {
+                        const seaRatio = Math.min(1.0, (absX - shoreX) / (BOX_W / 2 - shoreX));
+                        plainH = shoreH - (shoreH - seaFloorH) * Math.pow(seaRatio, 0.85);
+                    }
 
                     // 讓條狀土堤沿 Z 軸全寬切齊沙盤前後壁，避免土堆坍塌時向前後兩端外擴移動
                     const zEnvelope = 1.0;
 
                     let xProfile = 0;
                     const crestHalfW = 0.25;
-                    if (Math.abs(x) <= crestHalfW) {
-                        xProfile = 1.0 - 0.015 * Math.pow(Math.abs(x) / crestHalfW, 2);
+                    if (absX <= crestHalfW) {
+                        xProfile = 1.0 - 0.015 * Math.pow(absX / crestHalfW, 2);
                     } else if (x < -crestHalfW) {
-                        const normLeft = Math.min(1.0, (Math.abs(x) - crestHalfW) / 3.55);
+                        const normLeft = Math.min(1.0, (absX - crestHalfW) / 3.55);
                         xProfile = Math.pow(1 - normLeft, 1.32);
                     } else {
                         const normRight = Math.min(1.0, (x - crestHalfW) / 7.35);
@@ -1117,25 +1135,27 @@
 
                     const baseH = plainH + (peakH - plainH) * xProfile * zEnvelope;
 
-                    // 兩旁沖積平原使用多八度隨機 FBM 地形起伏，每次重置皆產生自然不規則的丘陵、窪地與微溝谷
+                    // 兩旁沖積平原使用多八度隨機 FBM 地形起伏，並在海岸線與海床平順收斂成自然海灣與沙洲
                     const plainWeight = Math.pow(1.0 - xProfile, 1.4);
-                    const largePlainRelief = terrainFBM(x * 0.24, z * 0.24, terrainSeed, 4) * 0.15;
-                    const medPlainSwales = terrainFBM(x * 0.62, z * 0.62, terrainSeed + 41.7, 3) * 0.065;
-                    const microPlainRough = terrainFBM(x * 1.45, z * 1.45, terrainSeed + 83.2, 2) * 0.025;
+                    const coastDamp = THREE.MathUtils.clamp((plainH - 0.12) / 0.20, 0.22, 1.0);
+                    const largePlainRelief = terrainFBM(x * 0.24, z * 0.24, terrainSeed, 4) * 0.13 * coastDamp;
+                    const medPlainSwales = terrainFBM(x * 0.62, z * 0.62, terrainSeed + 41.7, 3) * 0.055 * coastDamp;
+                    const microPlainRough = terrainFBM(x * 1.45, z * 1.45, terrainSeed + 83.2, 2) * 0.022 * coastDamp;
                     const ridgeOrganic = terrainFBM(x * 0.55, z * 0.55, terrainSeed + 127.5, 3) * 0.08 * xProfile;
 
                     const edgeFade = Math.min(1.0, Math.min(
-                        (BOX_W / 2 - Math.abs(x)) / 1.2,
+                        (BOX_W / 2 - absX) / 1.2,
                         (BOX_D / 2 - Math.abs(z)) / 1.2
                     ));
                     const randomRelief = (largePlainRelief + medPlainSwales + microPlainRough) * plainWeight * Math.max(0.25, edgeFade) + ridgeOrganic;
-                    const totalH = Math.max(plainEdgeH, baseH + randomRelief);
+                    const totalH = Math.max(0.075, baseH + randomRelief);
 
                     const onEmbankment = (baseH - plainH) > 0.18;
                     const gravelNoise = terrainFBM(x * 0.75, z * 0.75, terrainSeed + 211.4, 2);
                     const gravelPatch = (onEmbankment && gravelNoise > 0.18) ? THREE.MathUtils.clamp(0.22 + gravelNoise * 0.45, 0.04, 0.58) : 0.04;
                     const sandNoise = terrainFBM(x * 0.48, z * 0.48, terrainSeed + 307.9, 3);
-                    const sandRatio = THREE.MathUtils.clamp(0.46 + 0.16 * sandNoise, 0.30, 0.62);
+                    const nearShore = Math.abs(totalH - POND_WATER_LEVEL) < 0.05 ? 0.14 : 0.0;
+                    const sandRatio = THREE.MathUtils.clamp(0.46 + 0.16 * sandNoise + nearShore, 0.30, 0.72);
 
                     const movableThickness = Math.max(0, totalH - 0.06);
                     sandLayer[idx] = movableThickness * sandRatio;
@@ -1157,7 +1177,7 @@
 
             if (!silent) {
                 playSound('sprinkle');
-                showToast('已重塑加高條狀土堤與隨機起伏沖積平原');
+                showToast('已重塑土堤、隨機平原與濱海淺海沙灘區');
             }
         }
 
@@ -1488,7 +1508,9 @@
                         if (!isLooseLowland && erodeSoil > 0) {
                             gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSoil * 1.40);
                         }
-                        pondTurbidity = Math.min(1.0, pondTurbidity + erodeSoil * 0.25);
+                        if (isInLakeDelta && carrySoil > 0.0005) {
+                            pondTurbidity = Math.min(1.0, pondTurbidity + carrySoil * 0.04);
+                        }
 
                         if (erodeSoil > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < 480) {
                             spawnTransportedGrain(-BOX_W / 2 + i * DX, -BOX_D / 2 + j * DZ, 'soil');
@@ -1635,6 +1657,7 @@
             }
 
             relaxAlluvialFans();
+            applyCoastalWaveBeach();
             if (enableSlopeCollapse) {
                 applySlopeCollapsePhysics();
             }
@@ -1647,6 +1670,36 @@
             }
 
             syncTerrainGeometry();
+        }
+
+        // 海浪拍岸沿岸輸沙：將河口搬運至海岸線的粗沙沿海岸線左右分散並撫平前緣，形成海濱沙灘與弧形三角洲
+        function applyCoastalWaveBeach() {
+            const dSand = new Float32Array(gridCount);
+            for (let j = 3; j < NZ - 3; j++) {
+                for (let i = 3; i < NX - 3; i++) {
+                    const idx = j * NX + i;
+                    const bedCurr = 0.06 + soilLayer[idx] + sandLayer[idx];
+                    if (Math.abs(bedCurr - POND_WATER_LEVEL) > 0.065) continue;
+                    const newSand = sandLayer[idx] - initSandLayer[idx];
+                    if (newSand <= 0.0025) continue;
+
+                    const coastalNeighbors = [j * NX + (i - 1), j * NX + (i + 1), (j - 1) * NX + i, (j + 1) * NX + i];
+                    const weights = [0.22, 0.22, 0.55, 0.55]; // 優先沿海岸線 (Z 軸) 擴散形成沙灘
+                    for (let k = 0; k < 4; k++) {
+                        const nIdx = coastalNeighbors[k];
+                        const nBed = 0.06 + soilLayer[nIdx] + sandLayer[nIdx];
+                        const diff = bedCurr - nBed;
+                        if (diff > 0.006) {
+                            const move = Math.min(newSand * 0.08, (diff - 0.006) * 0.035 * weights[k]);
+                            dSand[idx] -= move;
+                            dSand[nIdx] += move;
+                        }
+                    }
+                }
+            }
+            for (let k = 0; k < gridCount; k++) {
+                sandLayer[k] = Math.max(0, sandLayer[k] + dSand[k]);
+            }
         }
 
         function relaxAlluvialFans() {
@@ -2469,7 +2522,7 @@
             if (activePointers.size === 2 && initialPinchDist > 10) {
                 const pts = Array.from(activePointers.values());
                 const currDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-                camSpherical.radius = Math.max(9.0, Math.min(42.0, initialPinchRadius * (initialPinchDist / currDist)));
+                camSpherical.radius = Math.max(9.0, Math.min(54.0, initialPinchRadius * (initialPinchDist / currDist)));
                 updateCameraTransform();
                 return;
             }
@@ -2509,7 +2562,7 @@
 
         canvas.addEventListener('wheel', e => {
             e.preventDefault();
-            camSpherical.radius = Math.max(9.0, Math.min(42.0, camSpherical.radius + e.deltaY * 0.014));
+            camSpherical.radius = Math.max(9.0, Math.min(54.0, camSpherical.radius + e.deltaY * 0.014));
             updateCameraTransform();
         }, { passive: false });
 
