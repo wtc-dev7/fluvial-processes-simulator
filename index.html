@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>3D 流水侵蝕、搬運與堆積模擬實驗室(BD-Lab+)</title>
+    <title>流水作用虛擬沙盤實驗室(BD-Lab+)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
     <style>
         html {
-            font-size: 18px;
+            font-size: 20px;
         }
 
         body {
@@ -41,34 +41,51 @@
 <body class="h-screen w-screen flex flex-col text-slate-100">
 
     <!-- 頂部控制列 -->
-    <header class="bg-slate-900/95 border-b border-slate-700/80 px-3 md:px-5 py-2 flex items-center justify-between z-20 shadow-md shrink-0 gap-2">
-        <!-- 水量控制分頁 -->
-        <div class="flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
-            <button id="flow-off" onclick="setFlowLevel(0)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
-                停水
-            </button>
-            <button id="flow-low" onclick="setFlowLevel(1)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
-                細雨 (小)
-            </button>
-            <button id="flow-med" onclick="setFlowLevel(2)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white shadow">
-                流水 (中)
-            </button>
-            <button id="flow-high" onclick="setFlowLevel(3)" class="btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
-                暴雨 (大)
-            </button>
+    <header class="bg-slate-900/95 border-b border-slate-700/80 px-3 md:px-5 py-2 flex flex-wrap items-center justify-between z-20 shadow-md shrink-0 gap-2">
+        <!-- 左上角：澆水範圍半徑預設 + 右側給水量滑桿 -->
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+                <span class="text-[11px] font-bold text-slate-400 px-1.5 hidden sm:inline">範圍</span>
+                <button id="radius-xs" onclick="setNozzleRadiusPreset(0.22, 'radius-xs')" class="btn-tactile px-2 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                    極小水柱
+                </button>
+                <button id="radius-sm" onclick="setNozzleRadiusPreset(0.38, 'radius-sm')" class="btn-tactile px-2 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white shadow">
+                    小範圍
+                </button>
+                <button id="radius-md" onclick="setNozzleRadiusPreset(0.68, 'radius-md')" class="btn-tactile px-2 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                    中範圍
+                </button>
+                <button id="radius-lg" onclick="setNozzleRadiusPreset(1.15, 'radius-lg')" class="btn-tactile px-2 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                    大範圍
+                </button>
+            </div>
+
+            <!-- 給水量滑桿 (本身亦為停水/出水切換按鈕，點下變灰色表示停水) -->
+            <div id="flow-control-pill" onclick="toggleFlowPause(event)" title="點擊切換停水／出水，或拖曳調整給水量" class="btn-tactile flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700/90 px-2.5 py-1.5 rounded-xl border border-slate-700 cursor-pointer transition-colors">
+                <span id="flow-amount-label" class="text-xs font-bold text-slate-300 shrink-0">給水量</span>
+                <input id="flow-amount-slider" type="range" min="0" max="100" step="2" value="50"
+                    onpointerdown="onFlowSliderPointerDown()"
+                    oninput="setFlowAmount(this.value)"
+                    onclick="onFlowSliderClick(event)"
+                    class="w-24 sm:w-28 accent-sky-400 cursor-pointer">
+                <span id="flow-amount-val" class="text-xs font-mono font-bold text-sky-300 min-w-[54px] text-right">50%</span>
+            </div>
         </div>
 
         <!-- 右側設定與重設按鈕 -->
         <div class="flex items-center gap-1.5 md:gap-2 relative">
-            <button id="settings-toggle-btn" onclick="toggleSettingsModal()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/70 text-xs md:text-sm font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
-                <span>設定</span>
+            <button id="diff-toggle-btn" onclick="toggleDiffMode()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/60 text-xs md:text-sm font-bold px-2.5 md:px-3 py-1.5 rounded-xl shadow flex items-center gap-1">
+                <span>差異比較</span>
             </button>
             <button onclick="resetCameraView()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs md:text-sm font-bold px-2.5 py-1.5 rounded-xl border border-slate-600">
                 重置視角
             </button>
             <button onclick="resetTerrain()" class="btn-tactile bg-rose-600 hover:bg-rose-500 text-white text-xs md:text-sm font-bold px-2.5 md:px-3 py-1.5 rounded-xl shadow">
                 重塑土堤
+            </button>
+            <button id="settings-toggle-btn" onclick="toggleSettingsModal()" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/70 text-xs md:text-sm font-bold px-3 py-1.5 rounded-xl shadow flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>設定</span>
             </button>
         </div>
     </header>
@@ -77,20 +94,48 @@
     <div id="settings-modal" class="hidden fixed top-14 right-3 md:right-5 w-[330px] md:w-[390px] max-h-[calc(100vh-4.5rem)] overflow-y-auto bg-slate-900/95 backdrop-blur-md border border-slate-600/90 rounded-2xl shadow-2xl z-40 p-4 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-700 pb-2">
             <span class="text-sm font-black text-sky-300">實驗參數與顯示設定</span>
-            <button onclick="toggleSettingsModal()" class="text-xs font-bold text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-800">關閉 ✕</button>
+            <button onclick="toggleSettingsModal()" class="btn-tactile text-xs font-bold text-white px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 shadow">關閉 ✕</button>
+        </div>
+
+        <!-- 畫質與效能模式 -->
+        <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-200">彩現畫質與效能模式</span>
+                <span id="quality-mode-val" class="text-[11px] font-bold text-emerald-400">平衡表現</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+                <button id="qmode-perf" onclick="setQualityPreset('performance')" class="btn-tactile py-1.5 px-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                    性能優先
+                </button>
+                <button id="qmode-bal" onclick="setQualityPreset('balanced')" class="btn-tactile py-1.5 px-2 rounded-lg text-xs font-bold bg-sky-600 text-white shadow">
+                    平衡表現
+                </button>
+                <button id="qmode-qual" onclick="setQualityPreset('quality')" class="btn-tactile py-1.5 px-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+                    品質優先
+                </button>
+            </div>
         </div>
 
         <!-- 文字大小調整 -->
-        <div class="space-y-1.5">
+        <div class="space-y-1.5 pt-2 border-t border-slate-800">
             <div class="flex items-center justify-between">
                 <span class="text-xs font-bold text-slate-200">介面文字大小</span>
-                <span id="font-scale-val" class="text-xs font-mono font-bold text-sky-400">112% (預設)</span>
+                <span id="font-scale-val" class="text-xs font-mono font-bold text-sky-400">125% (預設)</span>
             </div>
             <div class="flex items-center gap-2">
                 <button onclick="changeFontScale(-1)" class="btn-tactile flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-1.5 text-xs font-bold text-slate-200">A- 縮小</button>
                 <button onclick="resetFontScale()" class="btn-tactile px-3 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-1.5 text-xs font-bold text-slate-300">預設</button>
                 <button onclick="changeFontScale(1)" class="btn-tactile flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-1.5 text-xs font-bold text-slate-200">A+ 放大</button>
             </div>
+        </div>
+
+        <!-- 差異比較透明度調整 -->
+        <div class="space-y-1.5 pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-200">差異比較網格透明度</span>
+                <span id="diff-opacity-val" class="text-xs font-mono font-bold text-emerald-400">45%</span>
+            </div>
+            <input id="diff-opacity-slider" type="range" min="10" max="90" step="5" value="45" oninput="setDiffOpacity(this.value)" class="w-full accent-emerald-400 cursor-pointer">
         </div>
 
         <!-- 原有環境開關功能整合 -->
@@ -141,9 +186,9 @@
             <div class="space-y-1">
                 <div class="flex justify-between text-xs">
                     <span class="font-bold text-slate-200">澆水範圍 (噴頭水柱半徑)</span>
-                    <span id="param-radius-val" class="font-mono text-cyan-400 font-bold">0.56 m</span>
+                    <span id="param-radius-val" class="font-mono text-cyan-400 font-bold">0.38 m</span>
                 </div>
-                <input id="slider-radius" type="range" min="0.25" max="1.40" step="0.05" value="0.56" oninput="updateSimParam('nozzleRadius', this.value)" class="w-full accent-cyan-500 cursor-pointer">
+                <input id="slider-radius" type="range" min="0.20" max="1.20" step="0.04" value="0.38" oninput="updateSimParam('nozzleRadius', this.value)" class="w-full accent-cyan-500 cursor-pointer">
             </div>
 
             <!-- 土堆坍塌程度 -->
@@ -200,6 +245,13 @@
                         <div>
                             <div class="text-xs font-bold text-white">移至右側緩坡 (18°)</div>
                             <div class="text-[10px] text-emerald-300">僅細泥土易被沖走，粗沙難動</div>
+                        </div>
+                    </button>
+                    <button id="chase-high-btn" onclick="toggleChaseHighest()" class="btn-tactile bg-slate-950 hover:bg-slate-900 border border-yellow-400/75 rounded-xl p-2 text-left flex items-center gap-2.5">
+                        <div id="chase-high-badge" class="w-7 h-7 rounded-lg bg-yellow-400/15 border border-yellow-400 flex items-center justify-center text-yellow-400 font-black text-xs shrink-0">高</div>
+                        <div>
+                            <div id="chase-high-title" class="text-xs font-bold text-yellow-400">追高澆水：關</div>
+                            <div id="chase-high-sub" class="text-[10px] text-yellow-300/80">自動追蹤土堤最高點持續沖刷</div>
                         </div>
                     </button>
                 </div>
@@ -330,6 +382,7 @@
         let sandLayer = new Float32Array(gridCount);     // 地表粗沙厚度 (鮮明金黃色)
         let gravelLayer = new Float32Array(gridCount);   // 礫石覆蓋護面
         let waterDepth = new Float32Array(gridCount);    // 地表流水深度
+        let soilWetness = new Float32Array(gridCount);   // 土壤濕潤度 (碰水變暗，水退後緩慢乾燥)
         let suspendedSoil = new Float32Array(gridCount); // 水流正在搬運中的細泥土量
         let suspendedSand = new Float32Array(gridCount); // 水流正在搬運中的粗沙量
         let flowDirX = new Float32Array(gridCount);      // 水流慣性方向向量 X (用於曲流凹岸侵蝕)
@@ -339,39 +392,93 @@
         let pebbleObjects = [];
         let sedimentGrains = [];
         let waterDrops = [];
+        let fallingClods = [];
         let downstreamPondMesh;
         const POND_WATER_LEVEL = 0.24; // 海平面基準水位 (用於海濱沙灘與入海口三角洲沉積判定)
         let pondTurbidity = 0.0;
 
         // 實驗控制狀態
-        let flowLevel = 2; // 0: 停水, 1: 細雨, 2: 流水, 3: 暴雨
+        let flowAmount = 50; // 0 ~ 100% 連續給水量
+        let flowLevel = 2; // 0: 停水, 1: 細雨, 2: 流水, 3: 暴雨 (由 flowAmount 自動對應)
         let enableAreaRain = false; // 整片下雨開關
         let enableSlopeCollapse = true; // 自然休止角邊坡坍塌開關
         let showContourLines = false;
         let show3DLabels = true;
+        let showDiffMode = false;
+        let diffOpacity = 0.45;
+        let enableChaseHighest = false;
+        let chaseTargetPos = { x: 0, z: 0 };
         let isDrawerCollapsed = false;
         let isInfoCardCollapsed = false;
 
-        // 可調整物理與介面參數 (預設為原始模擬數值，預設字體大小已放大至 18px)
+        // 可調整物理與介面參數 (預設為原始模擬數值，預設字體大小已放大至 20px)
         const DEFAULT_SIM_PARAMS = {
             streamForce: 1.0,
             soilHardness: 1.0,
-            nozzleRadius: 0.56,
+            nozzleRadius: 0.38,
             collapseIntensity: 1.0,
             rainMultiplier: 1.0
         };
         let simParams = { ...DEFAULT_SIM_PARAMS };
-        let currentRootFontSize = 18;
+        let currentRootFontSize = 20;
+
+        // 彩現品質與效能預設檔
+        const QUALITY_CONFIGS = {
+            performance: {
+                label: '性能優先',
+                maxDpr: 1.0,
+                shadows: false,
+                shadowSize: 512,
+                shadowRadius: 1.0,
+                collapseIters: 2,
+                normalInterval: 2,
+                maxGrains: 120,
+                shaderQuality: 0.0,
+                envIntensity: 0.15
+            },
+            balanced: {
+                label: '平衡表現',
+                maxDpr: 1.35,
+                shadows: true,
+                shadowSize: 1024,
+                shadowRadius: 2.2,
+                collapseIters: 3,
+                normalInterval: 1,
+                maxGrains: 260,
+                shaderQuality: 1.0,
+                envIntensity: 0.30
+            },
+            quality: {
+                label: '品質優先',
+                maxDpr: 2.0,
+                shadows: true,
+                shadowSize: 2048,
+                shadowRadius: 3.4,
+                collapseIters: 4,
+                normalInterval: 1,
+                maxGrains: 480,
+                shaderQuality: 2.0,
+                envIntensity: 0.38
+            }
+        };
+        let qualityPreset = 'balanced';
+        let syncFrameCounter = 0;
 
         // Three.js 核心物件
         let scene, camera, renderer, raycaster;
+        let sunLight, hemiLight, fillLight, terrainMat;
         let terrainMesh, terrainGeo, terrainShaderUniforms;
         let terrainSkirtMesh, terrainSkirtGeo;
         let waterMesh, waterGeo, waterDataArray, waterDataTex, waterUniforms, pondUniforms;
+        let skyTexture, bedHeightArray, bedHeightTex;
         let nozzleDropGeo, nozzleDropMat, rainDropGeo, rainDropMat;
         let nozzleGroup, nozzleRing;
         let dragPlane;
         let labelSprites = [];
+        let nozzleLabelSprite = null;
+        let depositDiffMesh = null, depositDiffWire = null;
+        let erosionDiffMesh = null, erosionDiffWire = null;
+        const _tmpLabelVec = new THREE.Vector3();
 
         // 澆水噴頭位置
         let nozzlePos = new THREE.Vector3(0.0, 7.25, 0.0);
@@ -430,49 +537,164 @@
         }
 
         // ============================================================================
-        // 1. 初始化 3D 場景、沙箱、地形網格與澆水噴頭
+        // 1. 初始化 3D 場景、HDRI 天空、沙箱、顆粒感地形與高畫質水體
         // ============================================================================
+        function createProceduralHDRISky() {
+            const w = 1024;
+            const h = 512;
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext('2d');
+
+            // 垂直大氣漸層 (深藍天頂 -> 澄澈晴空 -> 暖金地平線 -> 深海/大地反光)
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            skyGrad.addColorStop(0.00, '#0f2d59');
+            skyGrad.addColorStop(0.22, '#245ca3');
+            skyGrad.addColorStop(0.42, '#5ba4e0');
+            skyGrad.addColorStop(0.495, '#dbeafe');
+            skyGrad.addColorStop(0.505, '#fef3c7');
+            skyGrad.addColorStop(0.54, '#334155');
+            skyGrad.addColorStop(0.75, '#1e293b');
+            skyGrad.addColorStop(1.00, '#0b1322');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // 柔和太陽與大氣散射光暈 (對齊 sunLight (8, 17, 10))
+            const sunDir = new THREE.Vector3(8, 17, 10).normalize();
+            const sunU = (Math.atan2(sunDir.z, sunDir.x) / (Math.PI * 2) + 0.5) * w;
+            const sunV = (0.5 - Math.asin(sunDir.y) / Math.PI) * h;
+
+            const halo = ctx.createRadialGradient(sunU, sunV, 4, sunU, sunV, 160);
+            halo.addColorStop(0.0, 'rgba(255, 252, 235, 0.98)');
+            halo.addColorStop(0.08, 'rgba(254, 240, 185, 0.72)');
+            halo.addColorStop(0.32, 'rgba(253, 224, 155, 0.22)');
+            halo.addColorStop(1.0, 'rgba(253, 224, 155, 0.0)');
+            ctx.fillStyle = halo;
+            ctx.fillRect(0, 0, w, h);
+
+            // 柔和積雲層
+            for (let k = 0; k < 42; k++) {
+                const cx = ((k * 137.5) % 100) / 100 * w;
+                const cy = (0.30 + ((k * 53.7) % 18) / 100) * h;
+                const rx = 38 + (k % 5) * 22;
+                const ry = 8 + (k % 3) * 5;
+                const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
+                cg.addColorStop(0.0, 'rgba(255, 252, 245, 0.26)');
+                cg.addColorStop(0.55, 'rgba(241, 245, 249, 0.10)');
+                cg.addColorStop(1.0, 'rgba(241, 245, 249, 0.0)');
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.scale(1, ry / rx);
+                ctx.fillStyle = cg;
+                ctx.beginPath();
+                ctx.arc(0, 0, rx, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            tex.encoding = THREE.sRGBEncoding;
+            tex.needsUpdate = true;
+            return tex;
+        }
+
         function initThreeScene() {
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x0b1120);
-            scene.fog = new THREE.FogExp2(0x0b1120, 0.014);
+            scene.background = new THREE.Color(0x5ba4e0);
+            scene.fog = new THREE.FogExp2(0x7aa3c8, 0.0058);
 
-            const width = container.clientWidth;
-            const height = container.clientHeight;
-            camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
+            const width = container.clientWidth || window.innerWidth;
+            const height = container.clientHeight || window.innerHeight;
+            camera = new THREE.PerspectiveCamera(42, width / height, 0.04, 220);
             updateCameraTransform();
 
-            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+            const rendererConfigs = [
+                { canvas: canvas, antialias: true, powerPreference: 'high-performance' },
+                { canvas: canvas, antialias: true },
+                { canvas: canvas, antialias: false, failIfMajorPerformanceCaveat: false }
+            ];
+            let lastWebGLError = null;
+            for (const cfg of rendererConfigs) {
+                try {
+                    renderer = new THREE.WebGLRenderer(cfg);
+                    break;
+                } catch (e) {
+                    lastWebGLError = e;
+                }
+            }
+            if (!renderer) {
+                const notice = document.createElement('div');
+                notice.className = 'absolute inset-0 flex items-center justify-center p-6 z-30 bg-slate-950/90';
+                notice.innerHTML = `
+                    <div class="max-w-md bg-slate-900 border border-rose-500/60 rounded-2xl p-5 text-slate-200 space-y-2.5 shadow-2xl">
+                        <div class="text-base font-black text-rose-400">無法啟動 Chrome WebGL 3D 繪圖引擎</div>
+                        <p class="text-xs leading-relaxed text-slate-300">瀏覽器拒絕建立 WebGL Context，常見原因為「同時開啟過多 3D 分頁」或「Chrome 圖形加速被停用／GPU 行程異常」。</p>
+                        <ul class="text-xs text-sky-300 list-disc pl-5 space-y-1">
+                            <li>請關閉其他佔用 3D/WebGL 的分頁並重新整理，或重啟 Chrome。</li>
+                            <li>前往 Chrome 設定 <code class="bg-slate-800 px-1 rounded">chrome://settings/system</code> 確認開啟「在可用時使用圖形加速」。</li>
+                        </ul>
+                    </div>`;
+                container.appendChild(notice);
+                throw lastWebGLError || new Error('Error creating WebGL context.');
+            }
+            const qCfg = QUALITY_CONFIGS[qualityPreset];
             renderer.setSize(width, height, false);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            renderer.shadowMap.enabled = true;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qCfg.maxDpr));
+            renderer.shadowMap.enabled = qCfg.shadows;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.12;
+            renderer.toneMappingExposure = 1.06;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+
+            // HDRI Sky 穹頂與環境光照 (雙重保險：SkyDome 確保所有 Chrome GPU 穩定顯示天空)
+            skyTexture = createProceduralHDRISky();
+            const skyDomeGeo = new THREE.SphereGeometry(130, 32, 20);
+            const skyDomeMat = new THREE.MeshBasicMaterial({
+                map: skyTexture,
+                side: THREE.BackSide,
+                fog: false,
+                depthWrite: false
+            });
+            const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+            scene.add(skyDome);
+
+            try {
+                const pmremGenerator = new THREE.PMREMGenerator(renderer);
+                pmremGenerator.compileEquirectangularShader();
+                const envRT = pmremGenerator.fromEquirectangular(skyTexture);
+                scene.environment = envRT.texture;
+                pmremGenerator.dispose();
+            } catch (e) {
+                console.warn('PMREM environment fallback:', e);
+            }
 
             raycaster = new THREE.Raycaster();
 
-            // 燈光系統
-            const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.74);
+            // 加強光影對比與立體感 (Soft Shadows + 較低斜射日光拉長溝谷陰影)
+            hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b2718, 0.48);
             scene.add(hemiLight);
 
-            const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.38);
-            sunLight.position.set(8, 17, 10);
-            sunLight.castShadow = true;
-            sunLight.shadow.mapSize.width = 2048;
-            sunLight.shadow.mapSize.height = 2048;
+            sunLight = new THREE.DirectionalLight(0xfff5e6, 1.88);
+            sunLight.position.set(11, 13.5, 8);
+            sunLight.castShadow = qCfg.shadows;
+            sunLight.shadow.mapSize.width = qCfg.shadowSize;
+            sunLight.shadow.mapSize.height = qCfg.shadowSize;
             sunLight.shadow.camera.near = 2;
-            sunLight.shadow.camera.far = 52;
+            sunLight.shadow.camera.far = 54;
             const d = 22.5;
             sunLight.shadow.camera.left = -d;
             sunLight.shadow.camera.right = d;
             sunLight.shadow.camera.top = d;
             sunLight.shadow.camera.bottom = -d;
-            sunLight.shadow.bias = -0.0005;
+            sunLight.shadow.radius = qCfg.shadowRadius;
+            sunLight.shadow.bias = -0.00035;
+            sunLight.shadow.normalBias = 0.035;
             scene.add(sunLight);
 
-            const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
-            fillLight.position.set(-10, 8, -8);
+            fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.22);
+            fillLight.position.set(-10, 7, -8);
             scene.add(fillLight);
 
             // 實驗桌底板
@@ -485,6 +707,25 @@
 
             buildSandboxFrame();
 
+            // 預先建立水深與地形高度 DataTexture，供地形顆粒/濕潤變暗與海岸碎浪著色器共同取樣
+            waterDataArray = new Uint8Array(NX * NZ * 4);
+            waterDataTex = new THREE.DataTexture(waterDataArray, NX, NZ, THREE.RGBAFormat, THREE.UnsignedByteType);
+            waterDataTex.minFilter = THREE.LinearFilter;
+            waterDataTex.magFilter = THREE.LinearFilter;
+            waterDataTex.wrapS = THREE.ClampToEdgeWrapping;
+            waterDataTex.wrapT = THREE.ClampToEdgeWrapping;
+            waterDataTex.flipY = false;
+            waterDataTex.needsUpdate = true;
+
+            bedHeightArray = new Uint8Array(NX * NZ * 4);
+            bedHeightTex = new THREE.DataTexture(bedHeightArray, NX, NZ, THREE.RGBAFormat, THREE.UnsignedByteType);
+            bedHeightTex.minFilter = THREE.LinearFilter;
+            bedHeightTex.magFilter = THREE.LinearFilter;
+            bedHeightTex.wrapS = THREE.ClampToEdgeWrapping;
+            bedHeightTex.wrapT = THREE.ClampToEdgeWrapping;
+            bedHeightTex.flipY = false;
+            bedHeightTex.needsUpdate = true;
+
             // 高解析度動態地形網格
             terrainGeo = new THREE.PlaneGeometry(BOX_W, BOX_D, NX - 1, NZ - 1);
             terrainGeo.rotateX(-Math.PI / 2);
@@ -492,37 +733,115 @@
             const colors = new Float32Array(count * 3);
             terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-            const terrainMat = new THREE.MeshStandardMaterial({
+            terrainMat = new THREE.MeshStandardMaterial({
                 vertexColors: true,
-                roughness: 0.82,
-                metalness: 0.04,
+                roughness: 0.92,
+                metalness: 0.02,
+                envMapIntensity: qCfg.envIntensity,
                 flatShading: false
             });
 
-            // 注入 GPU 像素級高解析度等高線著色器
+            // 注入 GPU 像素級顆粒感、濕潤變暗 (Wet Land Go Dark) 與高解析等高線著色器
             terrainShaderUniforms = {
                 uShowContours: { value: 0.0 },
-                uContourInterval: { value: 0.075 }
+                uContourInterval: { value: 0.075 },
+                uWaterData: { value: waterDataTex },
+                uBedHeight: { value: bedHeightTex },
+                uBoxSize: { value: new THREE.Vector2(BOX_W, BOX_D) },
+                uGridSize: { value: new THREE.Vector2(NX, NZ) },
+                uSeaLevel: { value: POND_WATER_LEVEL },
+                uQuality: { value: qCfg.shaderQuality }
             };
             terrainMat.onBeforeCompile = function (shader) {
                 shader.uniforms.uShowContours = terrainShaderUniforms.uShowContours;
                 shader.uniforms.uContourInterval = terrainShaderUniforms.uContourInterval;
+                shader.uniforms.uWaterData = terrainShaderUniforms.uWaterData;
+                shader.uniforms.uBedHeight = terrainShaderUniforms.uBedHeight;
+                shader.uniforms.uBoxSize = terrainShaderUniforms.uBoxSize;
+                shader.uniforms.uGridSize = terrainShaderUniforms.uGridSize;
+                shader.uniforms.uSeaLevel = terrainShaderUniforms.uSeaLevel;
+                shader.uniforms.uQuality = terrainShaderUniforms.uQuality;
 
                 shader.vertexShader = shader.vertexShader
-                    .replace('#include <common>', `#include <common>\nvarying float vGroundHeight;`)
-                    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGroundHeight = position.y;`);
+                    .replace(
+                        '#include <common>',
+                        `#include <common>
+                        varying float vGroundHeight;
+                        varying vec3 vTerrainWorldPos;
+                        varying vec3 vTerrainWorldNormal;`
+                    )
+                    .replace(
+                        '#include <begin_vertex>',
+                        `#include <begin_vertex>
+                        vGroundHeight = position.y;
+                        vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+                        vTerrainWorldNormal = normalize(mat3(modelMatrix) * normal);`
+                    );
 
                 shader.fragmentShader = shader.fragmentShader
                     .replace(
                         '#include <common>',
                         `#include <common>
                         varying float vGroundHeight;
+                        varying vec3 vTerrainWorldPos;
+                        varying vec3 vTerrainWorldNormal;
                         uniform float uShowContours;
-                        uniform float uContourInterval;`
+                        uniform float uContourInterval;
+                        uniform sampler2D uWaterData;
+                        uniform sampler2D uBedHeight;
+                        uniform vec2 uBoxSize;
+                        uniform vec2 uGridSize;
+                        uniform float uSeaLevel;
+                        uniform float uQuality;
+
+                        float tHash(vec2 p) {
+                            p = fract(p * vec2(127.1, 311.7));
+                            p += dot(p, p + 34.23);
+                            return fract(p.x * p.y);
+                        }
+                        float tNoise(vec2 p) {
+                            vec2 i = floor(p);
+                            vec2 f = fract(p);
+                            f = f * f * (3.0 - 2.0 * f);
+                            return mix(
+                                mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x),
+                                mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), f.x),
+                                f.y
+                            );
+                        }`
                     )
                     .replace(
                         '#include <color_fragment>',
                         `#include <color_fragment>
+                        // 1. 多尺度土壤/腐殖質/礦物顆粒感 (消除均勻純色塑膠感，無人工條紋)
+                        vec2 wp = vTerrainWorldPos.xz;
+                        float gFine = tHash(floor(wp * 42.0));
+                        float gMed = tNoise(wp * 14.0);
+                        float gCoarse = tNoise(wp * 3.8);
+
+                        float grainShade = (gFine - 0.5) * 0.16 + (gMed - 0.5) * 0.15 + (gCoarse - 0.5) * 0.12;
+                        diffuseColor.rgb *= (1.0 + grainShade);
+                        // 混入深色腐殖質微粒與少量砂礫微粒
+                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.58, step(0.86, gFine) * 0.40);
+                        if (uQuality > 0.5) {
+                            float pebbleSpeck = step(0.92, tHash(floor(wp * 24.0)));
+                            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.24 + vec3(0.03, 0.02, 0.01), pebbleSpeck * 0.28);
+                            // 陡峭下切壁面微露深層土色（有機變化，無水平斑馬紋）
+                            float steepMask = clamp((1.0 - vTerrainWorldNormal.y) * 1.5, 0.0, 1.0);
+                            diffuseColor.rgb *= mix(1.0, 0.85 + gCoarse * 0.16, steepMask * 0.55);
+                        }
+
+                        // 2. 濕潤土壤自然變暗 (Wet Land Go Dark：碰水變深色，水退後緩慢乾燥)
+                        vec2 tGridUv = (wp + uBoxSize * 0.5) / uBoxSize;
+                        vec2 tTexUv = (tGridUv * (uGridSize - 1.0) + 0.5) / uGridSize;
+                        float wRaw = texture2D(uWaterData, tTexUv).r;
+                        float localW = pow(wRaw, 1.81818) * 0.25;
+                        float persistedWet = texture2D(uBedHeight, tTexUv).g;
+                        float riverWet = max(smoothstep(0.0003, 0.007, localW), persistedWet);
+                        float seaWet = smoothstep(uSeaLevel + 0.065, uSeaLevel - 0.01, vGroundHeight);
+                        float totalWet = clamp(max(riverWet, seaWet), 0.0, 1.0);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.31, 0.27), totalWet * 0.90);
+
                         if (uShowContours > 0.5) {
                             float h = max(0.0, vGroundHeight - 0.06);
                             float scaled = h / uContourInterval;
@@ -537,6 +856,28 @@
                             vec3 contourCol = isMajor ? vec3(1.0, 0.98, 0.85) : vec3(0.04, 0.07, 0.14);
                             diffuseColor.rgb = mix(diffuseColor.rgb, contourCol, lineAlpha * (isMajor ? 0.90 : 0.68));
                         }`
+                    )
+                    .replace(
+                        '#include <roughnessmap_fragment>',
+                        `#include <roughnessmap_fragment>
+                        vec2 rWp = vTerrainWorldPos.xz;
+                        vec2 rUv = ((rWp + uBoxSize * 0.5) / uBoxSize * (uGridSize - 1.0) + 0.5) / uGridSize;
+                        float rW = pow(texture2D(uWaterData, rUv).r, 1.81818) * 0.25;
+                        float rPersistedWet = texture2D(uBedHeight, rUv).g;
+                        float rWet = clamp(max(max(smoothstep(0.0003, 0.007, rW), rPersistedWet), smoothstep(uSeaLevel + 0.065, uSeaLevel - 0.01, vGroundHeight)), 0.0, 1.0);
+                        roughnessFactor = mix(roughnessFactor, 0.22, rWet * 0.84);`
+                    )
+                    .replace(
+                        '#include <normal_fragment_maps>',
+                        `#include <normal_fragment_maps>
+                        if (uQuality > 0.5) {
+                            vec2 nWp = vTerrainWorldPos.xz * 26.0;
+                            float nC = tNoise(nWp);
+                            float nX = tNoise(nWp + vec2(0.08, 0.0));
+                            float nZ = tNoise(nWp + vec2(0.0, 0.08));
+                            vec3 worldPerturb = vec3((nC - nX) * 0.38, 0.0, (nC - nZ) * 0.38);
+                            normal = normalize(normal + (viewMatrix * vec4(worldPerturb, 0.0)).xyz);
+                        }`
                     );
             };
 
@@ -548,12 +889,18 @@
             // 四周動態地質剖面側壁（封閉土堤前後左右邊緣，避免側面懸空破圖）
             buildTerrainSkirt();
 
-            // 下游邊緣集水淺水層 (動態波紋與混濁度著色器)
+            // 下游濱海淺海層 (Reflect the Sky + Waves that Break 拍岸碎浪著色器)
             const pondGeo = new THREE.PlaneGeometry(BOX_W - 0.2, BOX_D - 0.2);
             pondGeo.rotateX(-Math.PI / 2);
             pondUniforms = {
                 uTime: { value: 0.0 },
-                uTurbidity: { value: 0.0 }
+                uTurbidity: { value: 0.0 },
+                uSkyMap: { value: skyTexture },
+                uBedHeight: { value: bedHeightTex },
+                uBoxSize: { value: new THREE.Vector2(BOX_W, BOX_D) },
+                uGridSize: { value: new THREE.Vector2(NX, NZ) },
+                uSeaLevel: { value: POND_WATER_LEVEL },
+                uQuality: { value: qCfg.shaderQuality }
             };
             const pondMat = new THREE.ShaderMaterial({
                 uniforms: pondUniforms,
@@ -570,6 +917,12 @@
                 fragmentShader: `
                     uniform float uTime;
                     uniform float uTurbidity;
+                    uniform sampler2D uSkyMap;
+                    uniform sampler2D uBedHeight;
+                    uniform vec2 uBoxSize;
+                    uniform vec2 uGridSize;
+                    uniform float uSeaLevel;
+                    uniform float uQuality;
                     varying vec3 vWorldPos;
 
                     float hash21(vec2 p) {
@@ -588,37 +941,64 @@
                         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
                     }
 
+                    vec3 sampleSky(vec3 dir) {
+                        vec2 envUv = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830988 + 0.5);
+                        return texture2D(uSkyMap, envUv).rgb;
+                    }
+
                     void main() {
+                        vec2 gridUv = (vWorldPos.xz + uBoxSize * 0.5) / uBoxSize;
+                        vec2 texUv = (gridUv * (uGridSize - 1.0) + 0.5) / uGridSize;
+                        float bedY = texture2D(uBedHeight, texUv).r * 0.60;
+                        float seaDepth = uSeaLevel - bedY;
+                        if (seaDepth < -0.002) discard;
+                        float shoreFade = smoothstep(-0.002, 0.010, seaDepth);
+
                         vec2 p = vWorldPos.xz * 2.2;
                         float n1 = noise2D(p + vec2(uTime * 0.25, uTime * 0.18));
-                        float n2 = noise2D(p * 2.1 - vec2(uTime * 0.20, -uTime * 0.24));
-                        float eps = 0.05;
-                        float nx = (noise2D(p + vec2(eps, 0.0) + vec2(uTime * 0.25, uTime * 0.18)) - n1) / eps;
-                        float nz = (noise2D(p + vec2(0.0, eps) + vec2(uTime * 0.25, uTime * 0.18)) - n1) / eps;
-                        // 拍岸海浪波紋 (由海側往岸邊推進)
-                        float swellPhase = abs(vWorldPos.x) * 2.4 + uTime * 1.9 + n1 * 1.4;
-                        float swellSlope = cos(swellPhase) * 0.032 * sign(vWorldPos.x);
-                        vec3 N = normalize(vec3(-nx * 0.045 + swellSlope, 1.0, -nz * 0.045));
+                        float n2 = uQuality > 0.5 ? noise2D(p * 2.6 - vec2(uTime * 0.28, -uTime * 0.22)) : n1;
+                        float nx = (noise2D(p + vec2(0.06, 0.0) + vec2(uTime * 0.25, uTime * 0.18)) - n1) * 16.6;
+                        float nz = (noise2D(p + vec2(0.0, 0.06) + vec2(uTime * 0.25, uTime * 0.18)) - n1) * 16.6;
+
+                        float shallowZone = 1.0 - smoothstep(0.005, 0.095, seaDepth);
+                        float swellPhase = abs(vWorldPos.x) * 2.6 + uTime * 2.1 + n1 * 1.6 - shallowZone * 1.8;
+                        float waveWave = sin(swellPhase);
+                        float steepWave = pow(max(0.0, waveWave * 0.5 + 0.5), 1.0 + shallowZone * 2.2);
+                        float swellSlope = cos(swellPhase) * (0.038 + shallowZone * 0.055) * sign(vWorldPos.x);
+                        vec3 N = normalize(vec3(-nx * 0.050 + swellSlope, 1.0, -nz * 0.050));
 
                         vec3 V = normalize(cameraPosition - vWorldPos);
-                        vec3 L = normalize(vec3(8.0, 17.0, 10.0));
+                        vec3 L = normalize(vec3(11.0, 13.5, 8.0));
                         vec3 H = normalize(L + V);
 
-                        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-                        float spec = pow(max(dot(N, H), 0.0), 96.0) * 1.15;
+                        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.2);
+                        float spec = pow(max(dot(N, H), 0.0), 110.0) * 1.35;
 
-                        vec3 clearCol = vec3(0.04, 0.42, 0.66);
-                        vec3 muddyCol = vec3(0.38, 0.26, 0.16);
-                        vec3 baseCol = mix(clearCol, muddyCol, clamp(uTurbidity * 0.85, 0.0, 1.0));
-                        vec3 skyCol = vec3(0.55, 0.82, 0.98);
-                        float waveCrest = smoothstep(0.75, 0.98, sin(swellPhase)) * 0.14;
+                        float depthGrad = smoothstep(0.01, 0.14, seaDepth);
+                        vec3 shallowSea = vec3(0.08, 0.58, 0.72);
+                        vec3 deepSea = vec3(0.02, 0.30, 0.54);
+                        vec3 clearCol = mix(shallowSea, deepSea, depthGrad);
+                        vec3 muddyCol = vec3(0.38, 0.27, 0.17);
+                        vec3 baseCol = mix(clearCol, muddyCol, clamp(uTurbidity * 0.82, 0.0, 1.0));
 
-                        vec3 col = mix(baseCol, skyCol, fresnel * 0.55) + vec3(0.88, 0.96, 1.0) * waveCrest + vec3(1.0, 0.98, 0.92) * spec;
+                        vec3 skyReflect = sampleSky(reflect(-V, N));
+
+                        float surfBand = smoothstep(0.085, 0.008, seaDepth) * smoothstep(0.0, 0.012, seaDepth);
+                        float breakerCrest = smoothstep(0.55, 0.92, steepWave) * surfBand;
+                        float shoreLineFoam = (1.0 - smoothstep(0.001, 0.018, seaDepth)) * (0.65 + 0.35 * n2);
+                        float lacyFoam = smoothstep(0.38, 0.78, n2) * breakerCrest;
+                        float totalFoam = clamp(lacyFoam * 1.15 + shoreLineFoam * 0.85, 0.0, 0.92);
+
+                        vec3 col = mix(baseCol, skyReflect, fresnel * 0.72);
+                        col = mix(col, vec3(0.94, 0.98, 1.0), totalFoam);
+                        col += vec3(1.0, 0.98, 0.92) * spec;
+
                         float fogDist = length(cameraPosition - vWorldPos);
-                        float fogFactor = clamp(1.0 - exp(-0.014 * 0.014 * fogDist * fogDist), 0.0, 1.0);
-                        col = mix(col, vec3(0.043, 0.067, 0.125), fogFactor);
+                        float fogFactor = clamp(1.0 - exp(-0.0058 * 0.0058 * fogDist * fogDist), 0.0, 1.0);
+                        col = mix(col, vec3(0.478, 0.639, 0.784), fogFactor);
 
-                        float alpha = clamp(0.54 + uTurbidity * 0.28 + fresnel * 0.22, 0.0, 0.92);
+                        float baseAlpha = mix(0.42, 0.84, depthGrad);
+                        float alpha = clamp((baseAlpha + uTurbidity * 0.20 + fresnel * 0.25 + totalFoam * 0.35) * shoreFade, 0.0, 0.95);
                         gl_FragColor = vec4(col, alpha);
                     }
                 `
@@ -628,24 +1008,16 @@
             downstreamPondMesh.renderOrder = 1;
             scene.add(downstreamPondMesh);
 
-            // 高畫質獨立流水曲面與像素級流體著色器 (消除低解析網格鋸齒，呈現真實波紋、折射與泥沙混濁度)
-            waterDataArray = new Uint8Array(NX * NZ * 4);
-            waterDataTex = new THREE.DataTexture(waterDataArray, NX, NZ, THREE.RGBAFormat, THREE.UnsignedByteType);
-            waterDataTex.minFilter = THREE.LinearFilter;
-            waterDataTex.magFilter = THREE.LinearFilter;
-            waterDataTex.wrapS = THREE.ClampToEdgeWrapping;
-            waterDataTex.wrapT = THREE.ClampToEdgeWrapping;
-            waterDataTex.flipY = false;
-            waterDataTex.needsUpdate = true;
-
             waterGeo = new THREE.PlaneGeometry(BOX_W, BOX_D, NX - 1, NZ - 1);
             waterGeo.rotateX(-Math.PI / 2);
 
             waterUniforms = {
                 uTime: { value: 0.0 },
                 uWaterData: { value: waterDataTex },
+                uSkyMap: { value: skyTexture },
                 uBoxSize: { value: new THREE.Vector2(BOX_W, BOX_D) },
-                uGridSize: { value: new THREE.Vector2(NX, NZ) }
+                uGridSize: { value: new THREE.Vector2(NX, NZ) },
+                uQuality: { value: qCfg.shaderQuality }
             };
 
             const waterMat = new THREE.ShaderMaterial({
@@ -653,8 +1025,8 @@
                 transparent: true,
                 depthWrite: false,
                 polygonOffset: true,
-                polygonOffsetFactor: -1,
-                polygonOffsetUnits: -1,
+                polygonOffsetFactor: -3,
+                polygonOffsetUnits: -3,
                 vertexShader: `
                     varying vec3 vWorldPos;
                     varying vec3 vWorldNormal;
@@ -668,8 +1040,10 @@
                 fragmentShader: `
                     uniform float uTime;
                     uniform sampler2D uWaterData;
+                    uniform sampler2D uSkyMap;
                     uniform vec2 uBoxSize;
                     uniform vec2 uGridSize;
+                    uniform float uQuality;
                     varying vec3 vWorldPos;
                     varying vec3 vWorldNormal;
 
@@ -690,15 +1064,9 @@
                         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
                     }
 
-                    float fbm(vec2 p) {
-                        float v = 0.0;
-                        float a = 0.5;
-                        for (int i = 0; i < 3; i++) {
-                            v += a * noise2D(p);
-                            p = p * 2.03 + vec2(17.1, 31.7);
-                            a *= 0.5;
-                        }
-                        return v;
+                    vec3 sampleSky(vec3 dir) {
+                        vec2 envUv = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830988 + 0.5);
+                        return texture2D(uSkyMap, envUv).rgb;
                     }
 
                     void main() {
@@ -706,69 +1074,78 @@
                         vec2 texUv = (gridUv * (uGridSize - 1.0) + 0.5) / uGridSize;
                         vec4 data = texture2D(uWaterData, texUv);
 
-                        // 解碼非線性水深，讓沖積平原上的薄層水流保有極高解析度與平滑邊緣
                         float depth = pow(data.r, 1.81818) * 0.25;
-                        if (depth < 0.00055) discard;
+                        if (depth < 0.0008) discard;
 
-                        float edgeAlpha = smoothstep(0.00055, 0.0052, depth);
+                        float edgeAlpha = smoothstep(0.0008, 0.0060, depth);
                         vec2 flowDir = data.gb * 2.0 - 1.0;
                         float flowLen = length(flowDir);
-                        vec2 dir = flowLen > 0.04 ? (flowDir / flowLen) : vec2(0.0, 0.0);
+                        vec2 dir = flowLen > 0.05 ? (flowDir / flowLen) : vec2(0.0, 0.0);
                         float turbidity = data.a;
 
-                        // 沿水流方向推進的雙層程序化水波紋 (呈現水流脈動與細緻高光)
-                        float speedScale = mix(0.45, 2.35, clamp(flowLen, 0.0, 1.0));
-                        vec2 flowOffset1 = dir * (uTime * 1.45 * speedScale);
-                        vec2 flowOffset2 = dir * (uTime * 2.20 * speedScale);
+                        // 雙相位有限偏移水波平流 (消除 dir * uTime 隨時間放大造成的閃爍)
+                        float speedScale = mix(0.35, 1.15, clamp(flowLen, 0.0, 1.0));
+                        float tFlow = uTime * 0.55 * speedScale;
+                        float ph0 = fract(tFlow);
+                        float ph1 = fract(tFlow + 0.5);
+                        float phBlend = abs(ph0 * 2.0 - 1.0);
 
-                        vec2 p1 = vWorldPos.xz * 3.8 - flowOffset1;
-                        vec2 p2 = vWorldPos.xz * 7.6 - flowOffset2 + vec2(4.2, -2.7);
+                        vec2 baseP = vWorldPos.xz * 4.2;
+                        vec2 uvA = baseP - dir * (ph0 * 1.8);
+                        vec2 uvB = baseP - dir * (ph1 * 1.8) + vec2(3.7, -2.1);
 
-                        float r1 = fbm(p1);
-                        float r2 = noise2D(p2);
-                        float ripple = r1 * 0.65 + r2 * 0.35;
+                        float rA = noise2D(uvA);
+                        float rB = noise2D(uvB);
+                        float ripple = mix(rA, rB, phBlend);
+                        if (uQuality > 0.5) {
+                            ripple = ripple * 0.68 + noise2D(baseP * 2.1 - dir * (ph0 * 1.2)) * 0.32;
+                        }
 
-                        float eps = 0.04;
-                        float rx = (fbm(p1 + vec2(eps, 0.0)) * 0.65 + noise2D(p2 + vec2(eps * 2.0, 0.0)) * 0.35 - ripple) / eps;
-                        float rz = (fbm(p1 + vec2(0.0, eps)) * 0.65 + noise2D(p2 + vec2(0.0, eps * 2.0)) * 0.35 - ripple) / eps;
+                        float eps = 0.06;
+                        float rAx = noise2D(uvA + vec2(eps, 0.0));
+                        float rBx = noise2D(uvB + vec2(eps, 0.0));
+                        float rAz = noise2D(uvA + vec2(0.0, eps));
+                        float rBz = noise2D(uvB + vec2(0.0, eps));
+                        float rx = (mix(rAx, rBx, phBlend) - mix(rA, rB, phBlend)) / eps;
+                        float rz = (mix(rAz, rBz, phBlend) - mix(rA, rB, phBlend)) / eps;
 
                         vec3 baseN = normalize(vWorldNormal);
                         float slopeFactor = clamp(1.0 - baseN.y, 0.0, 1.0);
-                        float rippleAmp = 0.055 + 0.065 * clamp(flowLen, 0.0, 1.0) + slopeFactor * 0.08;
+                        float calmFactor = clamp(slopeFactor * 2.2 + flowLen * 0.45, 0.0, 1.0);
+                        float rippleAmp = 0.016 + 0.042 * calmFactor;
                         vec3 N = normalize(baseN + vec3(-rx * rippleAmp, 0.0, -rz * rippleAmp));
 
                         vec3 V = normalize(cameraPosition - vWorldPos);
-                        vec3 L = normalize(vec3(8.0, 17.0, 10.0));
+                        vec3 L = normalize(vec3(11.0, 13.5, 8.0));
                         vec3 H = normalize(L + V);
 
                         float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-                        float spec = pow(max(dot(N, H), 0.0), 110.0) * 1.45;
-                        float broadSpec = pow(max(dot(N, H), 0.0), 22.0) * 0.18;
+                        float spec = pow(max(dot(N, H), 0.0), 110.0) * 1.35;
+                        float broadSpec = pow(max(dot(N, H), 0.0), 22.0) * 0.16;
 
-                        // 依水深與泥沙懸浮量決定水體色澤 (淺水清澈透底、深處湛藍、帶泥呈現真實混濁感)
                         float depthFactor = clamp(pow(depth * 14.0, 0.72), 0.0, 1.0);
-                        vec3 shallowCol = vec3(0.16, 0.68, 0.88);
-                        vec3 deepCol = vec3(0.02, 0.38, 0.62);
+                        vec3 shallowCol = vec3(0.14, 0.64, 0.84);
+                        vec3 deepCol = vec3(0.02, 0.36, 0.60);
                         vec3 clearWater = mix(shallowCol, deepCol, depthFactor);
-                        vec3 siltyWater = vec3(0.42, 0.32, 0.21);
-                        vec3 waterCol = mix(clearWater, siltyWater, clamp(turbidity * 0.72, 0.0, 0.78));
+                        vec3 siltyWater = vec3(0.42, 0.31, 0.20);
+                        vec3 waterCol = mix(clearWater, siltyWater, clamp(turbidity * 0.74, 0.0, 0.78));
 
-                        // 天空反射與波峰細微白沫
-                        vec3 R = reflect(-V, N);
-                        vec3 skyCol = mix(vec3(0.14, 0.45, 0.72), vec3(0.75, 0.92, 1.0), clamp(R.y * 0.7 + 0.3, 0.0, 1.0));
-                        float foam = smoothstep(0.68, 0.92, ripple + slopeFactor * 0.42 + flowLen * 0.15) * (0.14 + slopeFactor * 0.35);
+                        vec3 skyReflect = sampleSky(reflect(-V, N));
+                        // 僅在陡坡急流處產生白色水花泡沫，緩流處保持平靜清澈水面
+                        float turbulentMask = smoothstep(0.14, 0.42, slopeFactor) * smoothstep(0.20, 0.65, flowLen);
+                        float foam = smoothstep(0.66, 0.92, ripple + slopeFactor * 0.35) * turbulentMask * 0.48;
 
-                        vec3 finalRgb = mix(waterCol, skyCol, fresnel * 0.58);
-                        finalRgb = mix(finalRgb, vec3(0.90, 0.97, 1.0), clamp(foam, 0.0, 0.55));
+                        vec3 finalRgb = mix(waterCol, skyReflect, fresnel * 0.68);
+                        finalRgb = mix(finalRgb, vec3(0.92, 0.97, 1.0), clamp(foam, 0.0, 0.50));
                         finalRgb += vec3(1.0, 0.98, 0.92) * (spec + broadSpec);
 
                         float fogDist = length(cameraPosition - vWorldPos);
-                        float fogFactor = clamp(1.0 - exp(-0.014 * 0.014 * fogDist * fogDist), 0.0, 1.0);
-                        finalRgb = mix(finalRgb, vec3(0.043, 0.067, 0.125), fogFactor);
+                        float fogFactor = clamp(1.0 - exp(-0.0058 * 0.0058 * fogDist * fogDist), 0.0, 1.0);
+                        finalRgb = mix(finalRgb, vec3(0.478, 0.639, 0.784), fogFactor);
 
                         float baseAlpha = mix(0.36, 0.82, depthFactor);
-                        baseAlpha = mix(baseAlpha, 0.90, clamp(turbidity * 0.55, 0.0, 0.5));
-                        float finalAlpha = clamp((baseAlpha + fresnel * 0.22 + foam * 0.25) * edgeAlpha, 0.0, 0.94);
+                        baseAlpha = mix(baseAlpha, 0.88, clamp(turbidity * 0.55, 0.0, 0.5));
+                        float finalAlpha = clamp((baseAlpha + fresnel * 0.22 + foam * 0.22) * edgeAlpha, 0.0, 0.94);
 
                         gl_FragColor = vec4(finalRgb, finalAlpha);
                     }
@@ -790,11 +1167,24 @@
             nozzleGroup.position.copy(nozzlePos);
             scene.add(nozzleGroup);
 
-            // 地面水流落點瞄準光圈 (放大範圍圈圈尺寸)
-            const aimGeo = new THREE.RingGeometry(0.62, 0.85, 36);
-            aimGeo.rotateX(-Math.PI / 2);
-            const aimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+            // 地面水流落點瞄準光圈 (動態貼合 3D 地形表面的正圓環，半徑與實際降水範圍 1:1 一致)
+            const ringSegs = 48;
+            const aimPos = new Float32Array((ringSegs + 1) * 2 * 3);
+            const aimIdx = [];
+            for (let s = 0; s < ringSegs; s++) {
+                const a = s * 2;
+                const b = a + 1;
+                const c = a + 2;
+                const d = a + 3;
+                aimIdx.push(a, b, c, b, d, c);
+            }
+            const aimGeo = new THREE.BufferGeometry();
+            aimGeo.setAttribute('position', new THREE.BufferAttribute(aimPos, 3));
+            aimGeo.setIndex(aimIdx);
+            const aimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthTest: false });
             nozzleRing = new THREE.Mesh(aimGeo, aimMat);
+            nozzleRing.frustumCulled = false;
+            nozzleRing.renderOrder = 6;
             scene.add(nozzleRing);
 
             createAll3DLabels();
@@ -802,6 +1192,7 @@
 
             // 建立長條狀土堤
             resetTerrain(true);
+            initDiffOverlayMeshes();
         }
 
         function buildTerrainSkirt() {
@@ -847,8 +1238,10 @@
 
             let vPtr = 0;
             const writeQuad = (x0, z0, idx0, x1, z1, idx1) => {
-                const topY0 = 0.06 + soilLayer[idx0] + sandLayer[idx0];
-                const topY1 = 0.06 + soilLayer[idx1] + sandLayer[idx1];
+                const rawY0 = 0.06 + soilLayer[idx0] + sandLayer[idx0];
+                const rawY1 = 0.06 + soilLayer[idx1] + sandLayer[idx1];
+                const topY0 = showDiffMode ? Math.min(rawY0, initHeight[idx0]) : rawY0;
+                const topY1 = showDiffMode ? Math.min(rawY1, initHeight[idx1]) : rawY1;
 
                 const sum0 = soilLayer[idx0] + sandLayer[idx0] + 1e-5;
                 const c0 = cTopSoil.clone().lerp(cTopSand, sandLayer[idx0] / sum0);
@@ -920,26 +1313,6 @@
             baseMesh.position.set(0, 0.04, 0);
             baseMesh.receiveShadow = true;
             scene.add(baseMesh);
-
-            const glassMat = new THREE.MeshStandardMaterial({
-                color: 0x94a3b8,
-                transparent: true,
-                opacity: 0.22,
-                roughness: 0.15,
-                metalness: 0.1
-            });
-            const wallH = 1.65;
-            const walls = [
-                { w: BOX_W + 0.3, h: wallH, d: 0.14, x: 0, y: wallH / 2, z: -BOX_D / 2 - 0.1 },
-                { w: BOX_W + 0.3, h: wallH * 0.45, d: 0.14, x: 0, y: wallH * 0.225, z: BOX_D / 2 + 0.1 },
-                { w: 0.14, h: wallH, d: BOX_D + 0.3, x: -BOX_W / 2 - 0.1, y: wallH / 2, z: 0 },
-                { w: 0.14, h: wallH, d: BOX_D + 0.3, x: BOX_W / 2 + 0.1, y: wallH / 2, z: 0 }
-            ];
-            walls.forEach(cfg => {
-                const m = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, cfg.h, cfg.d), glassMat);
-                m.position.set(cfg.x, cfg.y, cfg.z);
-                scene.add(m);
-            });
         }
 
         function buildNozzle3D(accentHex, labelText) {
@@ -947,17 +1320,19 @@
 
             const bodyGeo = new THREE.CylinderGeometry(0.28, 0.24, 0.72, 20);
             bodyGeo.rotateX(Math.PI / 2.6);
-            const bodyMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3, metalness: 0.4 });
+            const bodyMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3, metalness: 0.4, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
             const body = new THREE.Mesh(bodyGeo, bodyMat);
             body.castShadow = true;
+            body.renderOrder = 998;
             body.userData.isNozzle = true;
             group.add(body);
 
             const headGeo = new THREE.CylinderGeometry(0.36, 0.22, 0.28, 20);
-            const headMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.8 });
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.8, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
             const head = new THREE.Mesh(headGeo, headMat);
             head.position.set(0, -0.26, 0.16);
             head.castShadow = true;
+            head.renderOrder = 999;
             head.userData.isNozzle = true;
             group.add(head);
 
@@ -969,6 +1344,8 @@
 
             const sprite = createTextSprite(labelText, 'rgba(15, 23, 42, 0.88)', '#7dd3fc');
             sprite.position.set(0, 0.68, 0);
+            sprite.renderOrder = 1000;
+            nozzleLabelSprite = sprite;
             group.add(sprite);
 
             return group;
@@ -976,34 +1353,37 @@
 
         function createTextSprite(text, bgColor, textColor) {
             const c = document.createElement('canvas');
-            c.width = 360;
-            c.height = 60;
+            c.width = 440;
+            c.height = 68;
             const g = c.getContext('2d');
             g.fillStyle = bgColor;
             g.beginPath();
-            g.roundRect(10, 8, 340, 44, 22);
+            g.roundRect(8, 6, 424, 56, 26);
             g.fill();
-            g.strokeStyle = 'rgba(255,255,255,0.35)';
-            g.lineWidth = 2;
+            g.strokeStyle = 'rgba(255,255,255,0.42)';
+            g.lineWidth = 2.5;
             g.stroke();
 
             g.fillStyle = textColor;
-            g.font = 'bold 21px "Noto Sans TC", sans-serif';
+            g.font = 'bold 27px "Noto Sans TC", sans-serif';
             g.textAlign = 'center';
             g.textBaseline = 'middle';
-            g.fillText(text, 180, 31);
+            g.fillText(text, 220, 35);
 
             const tex = new THREE.CanvasTexture(c);
-            const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+            const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false });
             const sp = new THREE.Sprite(mat);
-            sp.scale.set(2.4, 0.4, 1);
+            sp.renderOrder = 50;
+            sp.scale.set(8.7, 1.35, 1);
+            sp.userData.baseScale = { x: 8.7, y: 1.35 };
             return sp;
         }
 
         function createAll3DLabels() {
             const summitLbl = createTextSprite('條狀土堤頂端 (水分成兩半)', 'rgba(2, 132, 199, 0.92)', '#e0f2fe');
             summitLbl.position.set(0, 6.25, -4.6);
-            summitLbl.scale.set(2.9, 0.44, 1);
+            summitLbl.scale.set(9.2, 1.40, 1);
+            summitLbl.userData.baseScale = { x: 9.2, y: 1.40 };
             scene.add(summitLbl);
 
             const steepLbl = createTextSprite('左側陡坡 (~40°)', 'rgba(159, 18, 57, 0.88)', '#ffe4e6');
@@ -1016,20 +1396,192 @@
 
             const leftFanLbl = createTextSprite('坡腳粗沙沖積扇 (河道分流推進)', 'rgba(120, 53, 15, 0.92)', '#fde68a');
             leftFanLbl.position.set(-6.5, 0.95, 3.1);
-            leftFanLbl.scale.set(3.1, 0.42, 1);
+            leftFanLbl.scale.set(9.6, 1.38, 1);
+            leftFanLbl.userData.baseScale = { x: 9.6, y: 1.38 };
             scene.add(leftFanLbl);
 
             const edgeMudLbl = createTextSprite('海濱沙灘與河口三角洲堆積', 'rgba(12, 74, 110, 0.94)', '#bae6fd');
             edgeMudLbl.position.set(-15.2, 0.85, -2.0);
-            edgeMudLbl.scale.set(3.2, 0.44, 1);
+            edgeMudLbl.scale.set(9.6, 1.40, 1);
+            edgeMudLbl.userData.baseScale = { x: 9.6, y: 1.40 };
             scene.add(edgeMudLbl);
 
             const rightBeachLbl = createTextSprite('濱海淺灘與三角洲前緣', 'rgba(12, 74, 110, 0.92)', '#bae6fd');
             rightBeachLbl.position.set(15.2, 0.85, -2.0);
-            rightBeachLbl.scale.set(3.0, 0.42, 1);
+            rightBeachLbl.scale.set(9.2, 1.38, 1);
+            rightBeachLbl.userData.baseScale = { x: 9.2, y: 1.38 };
             scene.add(rightBeachLbl);
 
             labelSprites = [summitLbl, steepLbl, gentleLbl, leftFanLbl, edgeMudLbl, rightBeachLbl];
+        }
+
+        function updateFixedLabelScales() {
+            if (!camera) return;
+            const refDist = 33.5;
+            for (let i = 0; i < labelSprites.length; i++) {
+                const sp = labelSprites[i];
+                if (!sp || !sp.visible || !sp.userData.baseScale) continue;
+                sp.getWorldPosition(_tmpLabelVec);
+                const dist = camera.position.distanceTo(_tmpLabelVec);
+                const factor = THREE.MathUtils.clamp(dist / refDist, 0.03, 2.2);
+                sp.scale.set(sp.userData.baseScale.x * factor, sp.userData.baseScale.y * factor, 1);
+            }
+            if (nozzleLabelSprite && nozzleLabelSprite.visible && nozzleLabelSprite.userData.baseScale) {
+                nozzleLabelSprite.getWorldPosition(_tmpLabelVec);
+                const dist = camera.position.distanceTo(_tmpLabelVec);
+                const factor = THREE.MathUtils.clamp(dist / refDist, 0.03, 2.2);
+                nozzleLabelSprite.scale.set(
+                    nozzleLabelSprite.userData.baseScale.x * factor,
+                    nozzleLabelSprite.userData.baseScale.y * factor,
+                    1
+                );
+            }
+        }
+
+        function initDiffOverlayMeshes() {
+            const makeBaseGeo = () => {
+                const geo = new THREE.PlaneGeometry(BOX_W, BOX_D, NX - 1, NZ - 1);
+                geo.rotateX(-Math.PI / 2);
+                return geo;
+            };
+
+            const depGeo = makeBaseGeo();
+            const depMat = new THREE.MeshBasicMaterial({
+                color: 0x22c55e,
+                transparent: true,
+                opacity: diffOpacity,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            depositDiffMesh = new THREE.Mesh(depGeo, depMat);
+            depositDiffMesh.renderOrder = 10;
+            depositDiffMesh.visible = false;
+            scene.add(depositDiffMesh);
+
+            const depWireMat = new THREE.MeshBasicMaterial({
+                color: 0x4ade80,
+                wireframe: true,
+                transparent: true,
+                opacity: diffOpacity * 0.7,
+                depthWrite: false
+            });
+            depositDiffWire = new THREE.Mesh(depGeo, depWireMat);
+            depositDiffWire.renderOrder = 11;
+            depositDiffWire.visible = false;
+            scene.add(depositDiffWire);
+
+            const eroGeo = makeBaseGeo();
+            const eroMat = new THREE.MeshBasicMaterial({
+                color: 0xef4444,
+                transparent: true,
+                opacity: diffOpacity,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            erosionDiffMesh = new THREE.Mesh(eroGeo, eroMat);
+            erosionDiffMesh.renderOrder = 10;
+            erosionDiffMesh.visible = false;
+            scene.add(erosionDiffMesh);
+
+            const eroWireMat = new THREE.MeshBasicMaterial({
+                color: 0xf87171,
+                wireframe: true,
+                transparent: true,
+                opacity: diffOpacity * 0.7,
+                depthWrite: false
+            });
+            erosionDiffWire = new THREE.Mesh(eroGeo, eroWireMat);
+            erosionDiffWire.renderOrder = 11;
+            erosionDiffWire.visible = false;
+            scene.add(erosionDiffWire);
+        }
+
+        function updateDiffOverlayMeshes() {
+            if (!depositDiffMesh || !erosionDiffMesh) return;
+            const depPos = depositDiffMesh.geometry.attributes.position;
+            const eroPos = erosionDiffMesh.geometry.attributes.position;
+            const thresh = 0.008;
+
+            for (let k = 0; k < gridCount; k++) {
+                const currH = 0.06 + soilLayer[k] + sandLayer[k];
+                const origH = initHeight[k];
+                const diff = currH - origH;
+                depPos.setY(k, diff > thresh ? currH + 0.006 : origH + 0.002);
+                eroPos.setY(k, origH + 0.003);
+            }
+            depPos.needsUpdate = true;
+            eroPos.needsUpdate = true;
+
+            const depIndices = [];
+            const eroIndices = [];
+            for (let j = 0; j < NZ - 1; j++) {
+                for (let i = 0; i < NX - 1; i++) {
+                    const a = j * NX + i;
+                    const b = a + 1;
+                    const c = a + NX;
+                    const d = c + 1;
+
+                    const dA = (0.06 + soilLayer[a] + sandLayer[a]) - initHeight[a];
+                    const dB = (0.06 + soilLayer[b] + sandLayer[b]) - initHeight[b];
+                    const dC = (0.06 + soilLayer[c] + sandLayer[c]) - initHeight[c];
+                    const dD = (0.06 + soilLayer[d] + sandLayer[d]) - initHeight[d];
+
+                    if (dA > thresh || dC > thresh || dB > thresh) {
+                        depIndices.push(a, c, b);
+                    }
+                    if (dB > thresh || dC > thresh || dD > thresh) {
+                        depIndices.push(b, c, d);
+                    }
+
+                    if (dA < -thresh || dC < -thresh || dB < -thresh) {
+                        eroIndices.push(a, c, b);
+                    }
+                    if (dB < -thresh || dC < -thresh || dD < -thresh) {
+                        eroIndices.push(b, c, d);
+                    }
+                }
+            }
+
+            depositDiffMesh.geometry.setIndex(depIndices);
+            erosionDiffMesh.geometry.setIndex(eroIndices);
+            depositDiffMesh.geometry.computeBoundingSphere();
+            erosionDiffMesh.geometry.computeBoundingSphere();
+        }
+
+        function setDiffOpacity(rawVal) {
+            const pct = Math.max(10, Math.min(90, parseInt(rawVal, 10) || 45));
+            diffOpacity = pct / 100;
+            const valEl = document.getElementById('diff-opacity-val');
+            if (valEl) valEl.textContent = `${pct}%`;
+            if (depositDiffMesh) depositDiffMesh.material.opacity = diffOpacity;
+            if (erosionDiffMesh) erosionDiffMesh.material.opacity = diffOpacity;
+            if (depositDiffWire) depositDiffWire.material.opacity = diffOpacity * 0.7;
+            if (erosionDiffWire) erosionDiffWire.material.opacity = diffOpacity * 0.7;
+        }
+
+        function toggleDiffMode() {
+            showDiffMode = !showDiffMode;
+            const btn = document.getElementById('diff-toggle-btn');
+            if (btn) {
+                btn.className = showDiffMode
+                    ? 'btn-tactile bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400 text-xs md:text-sm font-bold px-2.5 md:px-3 py-1.5 rounded-xl shadow flex items-center gap-1'
+                    : 'btn-tactile bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/60 text-xs md:text-sm font-bold px-2.5 md:px-3 py-1.5 rounded-xl shadow flex items-center gap-1';
+                btn.innerHTML = showDiffMode ? '<span>差異比較：開</span>' : '<span>差異比較</span>';
+            }
+
+            syncTerrainGeometry();
+            if (showDiffMode) {
+                updateDiffOverlayMeshes();
+            }
+            if (depositDiffMesh) depositDiffMesh.visible = showDiffMode;
+            if (depositDiffWire) depositDiffWire.visible = showDiffMode;
+            if (erosionDiffMesh) erosionDiffMesh.visible = showDiffMode;
+            if (erosionDiffWire) erosionDiffWire.visible = showDiffMode;
+
+            playSound('tap');
+            showToast(showDiffMode
+                ? '「差異比較」已開啟：半透明綠色＝新增堆積（可見底下原土層），半透明紅色＝侵蝕減少'
+                : '已關閉差異比較，恢復顯示目前沙盤');
         }
 
         function updateCameraTransform() {
@@ -1087,6 +1639,25 @@
             return value / norm;
         }
 
+        function ridgedFBM(x, z, seed, octaves = 4) {
+            let value = 0.0;
+            let amp = 0.5;
+            let freq = 1.0;
+            let weight = 1.0;
+            let norm = 0.0;
+            for (let o = 0; o < octaves; o++) {
+                const n = valueNoise2D(x * freq, z * freq, seed + o * 29.7);
+                let signal = 1.0 - Math.abs(n * 2.0 - 1.0);
+                signal = signal * signal * weight;
+                weight = THREE.MathUtils.clamp(signal * 1.8, 0.25, 1.0);
+                value += signal * amp;
+                norm += amp;
+                freq *= 2.12;
+                amp *= 0.5;
+            }
+            return (value / norm) * 2.0 - 1.0; // [-1, 1]
+        }
+
         function resetTerrain(silent = false) {
             pebbleObjects.forEach(p => scene.remove(p.mesh));
             pebbleObjects = [];
@@ -1094,6 +1665,8 @@
             sedimentGrains = [];
             waterDrops.forEach(w => scene.remove(w.mesh));
             waterDrops = [];
+            fallingClods.forEach(c => scene.remove(c.mesh));
+            fallingClods = [];
             pondTurbidity = 0.0;
 
             const terrainSeed = Math.random() * 10000;
@@ -1138,19 +1711,25 @@
 
                     const baseH = plainH + (peakH - plainH) * xProfile * zEnvelope;
 
-                    // 兩旁沖積平原使用多八度隨機 FBM 地形起伏，並在海岸線與海床平順收斂成自然海灣與沙洲
+                    // Ridged Fractal Terrain + 稜角土塊階地感 (讓土堤呈現真實壓實土堆的稜角與塊狀紋理)
                     const plainWeight = Math.pow(1.0 - xProfile, 1.4);
+                    const slopeMidMask = Math.sin(Math.min(1.0, xProfile) * Math.PI);
                     const coastDamp = THREE.MathUtils.clamp((plainH - 0.12) / 0.20, 0.22, 1.0);
-                    const largePlainRelief = terrainFBM(x * 0.24, z * 0.24, terrainSeed, 4) * 0.13 * coastDamp;
-                    const medPlainSwales = terrainFBM(x * 0.62, z * 0.62, terrainSeed + 41.7, 3) * 0.055 * coastDamp;
+
+                    const slopeRidges = ridgedFBM(x * 0.42, z * 0.52, terrainSeed + 17.3, 4) * 0.26 * slopeMidMask;
+                    const rawClod = terrainFBM(x * 0.95, z * 0.95, terrainSeed + 67.4, 2);
+                    const clodFacet = (Math.round(rawClod * 3.5) / 3.5) * 0.095 * Math.min(1.0, xProfile * 1.6);
+                    const plainRidges = ridgedFBM(x * 0.30, z * 0.30, terrainSeed + 53.1, 3) * 0.055 * coastDamp;
+                    const largePlainRelief = terrainFBM(x * 0.24, z * 0.24, terrainSeed, 4) * 0.11 * coastDamp;
+                    const medPlainSwales = terrainFBM(x * 0.62, z * 0.62, terrainSeed + 41.7, 3) * 0.050 * coastDamp;
                     const microPlainRough = terrainFBM(x * 1.45, z * 1.45, terrainSeed + 83.2, 2) * 0.022 * coastDamp;
-                    const ridgeOrganic = terrainFBM(x * 0.55, z * 0.55, terrainSeed + 127.5, 3) * 0.08 * xProfile;
+                    const ridgeOrganic = terrainFBM(x * 0.55, z * 0.55, terrainSeed + 127.5, 3) * 0.075 * xProfile;
 
                     const edgeFade = Math.min(1.0, Math.min(
                         (BOX_W / 2 - absX) / 1.2,
                         (BOX_D / 2 - Math.abs(z)) / 1.2
                     ));
-                    const randomRelief = (largePlainRelief + medPlainSwales + microPlainRough) * plainWeight * Math.max(0.25, edgeFade) + ridgeOrganic;
+                    const randomRelief = ((largePlainRelief + medPlainSwales + microPlainRough + plainRidges) * plainWeight + slopeRidges + clodFacet + ridgeOrganic) * Math.max(0.25, edgeFade);
                     const totalH = Math.max(0.075, baseH + randomRelief);
 
                     const onEmbankment = (baseH - plainH) > 0.18;
@@ -1167,6 +1746,7 @@
                     initSoilLayer[idx] = soilLayer[idx];
                     gravelLayer[idx] = gravelPatch;
                     waterDepth[idx] = 0;
+                    soilWetness[idx] = 0;
                     suspendedSoil[idx] = 0;
                     suspendedSand[idx] = 0;
                     flowDirX[idx] = 0;
@@ -1177,6 +1757,7 @@
 
             spawnInitialPebbles(145);
             syncTerrainGeometry();
+            if (showDiffMode) updateDiffOverlayMeshes();
 
             if (!silent) {
                 playSound('sprinkle');
@@ -1299,12 +1880,17 @@
         // ============================================================================
         function stepErosionPhysics() {
             for (let k = 0; k < gridCount; k++) {
-                waterDepth[k] *= 0.988;
+                const wCurr = waterDepth[k] * 0.988;
+                waterDepth[k] = wCurr;
+                if (wCurr > 0.0005) {
+                    soilWetness[k] = Math.min(1.0, soilWetness[k] + 0.14 + Math.min(0.4, wCurr * 12.0));
+                } else if (soilWetness[k] > 0) {
+                    soilWetness[k] = Math.max(0.0, soilWetness[k] - 0.0006);
+                }
             }
 
-            // 調整供水速率，維持充足水深驅動平原河道，同時搭配溫和侵蝕率方便肉眼從容觀察
-            const flowRates = [0, 0.015, 0.032, 0.065];
-            const rate = flowRates[flowLevel];
+            // 依給水量滑桿 (0~100%) 連續計算供水速率
+            const rate = flowAmount <= 0 ? 0 : (0.004 + (flowAmount / 100) * 0.068);
 
             if (rate > 0) {
                 injectWaterAt(nozzlePos.x, nozzlePos.z, rate);
@@ -1363,9 +1949,10 @@
 
                             const slope = (surfCurr - surfNeighbor) / dist;
                             if (slope > 0.00015) {
+                                const trueSlope = slope / DX;
                                 const isoFactor = isDiag ? 0.88 : 1.0;
-                                const slopeSteep = THREE.MathUtils.clamp((slope - 0.03) / 0.32, 0.0, 1.0);
-                                const localExp = 1.15 + slopeSteep * 2.45;
+                                const slopeSteep = THREE.MathUtils.clamp((trueSlope - 0.10) / 0.55, 0.0, 1.0);
+                                const localExp = 1.25 + slopeSteep * 2.95; // 山坡集中下切 (最高 4.2)，形成深切 V 型谷而非寬淺漫流
                                 // 在緩平的沖積平原上，加入水流慣性偏折權重，讓直河道自然扭動演化成曲流
                                 let inertiaBias = 1.0;
                                 if (slopeSteep < 0.45 && hasInertia) {
@@ -1380,8 +1967,9 @@
                         }
                     }
 
-                    const slopeSteepness = THREE.MathUtils.clamp((Math.max(maxSlope, maxLocalBedSlope * 0.35) - 0.04) / 0.34, 0.0, 1.0);
-                    const isHillslopeZone = slopeSteepness > 0.35;
+                    const maxTrueSlope = maxSlope / DX;
+                    const slopeSteepness = THREE.MathUtils.clamp((Math.max(maxTrueSlope, maxLocalBedSlope * 0.45) - 0.10) / 0.55, 0.0, 1.0);
+                    const isHillslopeZone = slopeSteepness > 0.30;
 
                     // 【1. 向源侵蝕（Headward Erosion）與分水嶺後退】：
                     // 當坡面或河谷源頭形成陡峭跌水坎（上坡鄰居高出本處許多）時，源頭會向上坡崩塌並切穿分水嶺
@@ -1413,8 +2001,8 @@
 
                     // 進入靜水湖盆（三角洲水域）時，水體阻力使有效搬運能量大幅衰減，迫使泥沙在河口堆積成三角洲
                     const lakeBrake = isInLakeDelta ? Math.max(0.08, 1.0 - pondSubmerge * 18.0) : 1.0;
-                    const streamPower = w * maxSlope * 0.26 * lakeBrake * simParams.streamForce;
-                    const channelShear = Math.pow(w, 1.38) * (0.012 + maxSlope * 0.20) * lakeBrake * simParams.streamForce;
+                    const streamPower = w * maxSlope * 0.34 * lakeBrake * simParams.streamForce;
+                    const channelShear = Math.pow(w, 1.32) * (0.014 + maxSlope * 0.28) * lakeBrake * simParams.streamForce;
                     const effectivePower = streamPower + channelShear;
 
                     const netFanDeposit = Math.max(0, (sandLayer[idx] - initSandLayer[idx]) + (soilLayer[idx] - initSoilLayer[idx]));
@@ -1476,7 +2064,7 @@
                             gravelLayer[idx] = Math.min(0.97, gravelLayer[idx] + erodeSand * 1.40);
                         }
 
-                        if (erodeSand > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < 480) {
+                        if (erodeSand > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < QUALITY_CONFIGS[qualityPreset].maxGrains) {
                             spawnTransportedGrain(-BOX_W / 2 + i * DX, -BOX_D / 2 + j * DZ, 'sand');
                         }
                     }
@@ -1515,7 +2103,7 @@
                             pondTurbidity = Math.min(1.0, pondTurbidity + carrySoil * 0.04);
                         }
 
-                        if (erodeSoil > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < 480) {
+                        if (erodeSoil > 0.00001 && Math.random() < 0.075 && sedimentGrains.length < QUALITY_CONFIGS[qualityPreset].maxGrains) {
                             spawnTransportedGrain(-BOX_W / 2 + i * DX, -BOX_D / 2 + j * DZ, 'soil');
                         }
                     }
@@ -1543,42 +2131,87 @@
                             if (ft.weight > primaryTarget.weight) primaryTarget = ft;
                         }
 
-                        // 【2. 平原曲流：攻擊坡（凹岸）側蝕 + 滑走坡（凸岸）堆積】
-                        if (!isHillslopeZone && !isInLakeDelta && hasInertia && w > 0.015) {
-                            // 叉積 (prevV × outV) 判斷河道轉彎方向：正負號決定哪一側是離心力衝擊的凹岸（外側）
-                            const turnCross = prevVx * outDirZ - prevVz * outDirX;
-                            if (Math.abs(turnCross) > 0.04) {
-                                const turnSign = Math.sign(turnCross);
-                                // 凹岸（攻擊坡）座標與凸岸（滑走坡）座標
-                                const outerI = Math.round(i - outDirZ * turnSign);
-                                const outerJ = Math.round(j + outDirX * turnSign);
-                                const innerI = Math.round(i + outDirZ * turnSign);
-                                const innerJ = Math.round(j - outDirX * turnSign);
+                        // 【2. 依流速進行兩側側蝕 + 曲流凹岸強烈側蝕、凸岸微蝕/點沙洲堆積】
+                        if (!isInLakeDelta && w > 0.010) {
+                            const outLen = Math.hypot(outDirX, outDirZ);
+                            if (outLen > 0.1) {
+                                const ux = outDirX / outLen;
+                                const uz = outDirZ / outLen;
+                                const flowVel = Math.min(1.6, w * 14.0 * (0.35 + maxTrueSlope));
 
-                                // 攻擊坡（凹岸）受離心水流側蝕掏刷
-                                if (outerI > 2 && outerI < NX - 3 && outerJ > 2 && outerJ < NZ - 3) {
-                                    const oIdx = outerJ * NX + outerI;
-                                    const bankCut = Math.min(0.0012, Math.abs(turnCross) * w * 0.018);
-                                    const cutS = Math.min(sandLayer[oIdx] * 0.015, bankCut * 0.5);
-                                    const cutM = Math.min(soilLayer[oIdx] * 0.015, bankCut * 0.5);
-                                    sandLayer[oIdx] -= cutS;
-                                    soilLayer[oIdx] -= cutM;
-                                    nextSuspSand[idx] += cutS;
-                                    nextSuspSoil[idx] += cutM;
+                                // 兩側河岸依流速進行側蝕拓寬
+                                const sideStep = 0.00045 * flowVel * simParams.streamForce / simParams.soilHardness;
+                                if (sideStep > 0.00004) {
+                                    const leftI = Math.round(i - uz);
+                                    const leftJ = Math.round(j + ux);
+                                    const rightI = Math.round(i + uz);
+                                    const rightJ = Math.round(j - ux);
+                                    const sidePairs = [[leftI, leftJ], [rightI, rightJ]];
+                                    for (let sIdx = 0; sIdx < 2; sIdx++) {
+                                        const si = sidePairs[sIdx][0];
+                                        const sj = sidePairs[sIdx][1];
+                                        if (si > 2 && si < NX - 3 && sj > 2 && sj < NZ - 3) {
+                                            const bIdx = sj * NX + si;
+                                            const bBed = 0.06 + soilLayer[bIdx] + sandLayer[bIdx];
+                                            if (bBed > bedCurr + 0.01) {
+                                                const armor = Math.max(0.08, 1.0 - gravelLayer[bIdx]);
+                                                const latS = Math.min(sandLayer[bIdx] * 0.008, sideStep * armor * 0.45);
+                                                const latM = Math.min(soilLayer[bIdx] * 0.010, sideStep * armor * 0.55);
+                                                sandLayer[bIdx] -= latS;
+                                                soilLayer[bIdx] -= latM;
+                                                nextSuspSand[idx] += latS;
+                                                nextSuspSoil[idx] += latM;
+                                            }
+                                        }
+                                    }
                                 }
 
-                                // 滑走坡（凸岸）流速減慢，堆積形成內側點狀沙洲（Point Bar）
-                                if (innerI > 2 && innerI < NX - 3 && innerJ > 2 && innerJ < NZ - 3) {
-                                    const inIdx = innerJ * NX + innerI;
-                                    const barRatio = Math.min(0.18, Math.abs(turnCross) * 0.35);
-                                    const barSand = totalMovedSand * barRatio;
-                                    const barSoil = totalMovedSoil * (barRatio * 0.5);
-                                    sandLayer[inIdx] += barSand;
-                                    soilLayer[inIdx] += barSoil;
-                                    totalMovedSand -= barSand;
-                                    totalMovedSoil -= barSoil;
-                                    nextSuspSand[idx] -= barSand;
-                                    nextSuspSoil[idx] -= barSoil;
+                                // 曲流轉彎處：凹岸強烈側蝕、凸岸流速較慢時堆積沙洲（洪水高流速時亦會微幅沖刷凸岸）
+                                if (hasInertia) {
+                                    const turnCross = prevVx * uz - prevVz * ux;
+                                    if (Math.abs(turnCross) > 0.025) {
+                                        const turnSign = Math.sign(turnCross);
+                                        const outerI = Math.round(i - uz * turnSign);
+                                        const outerJ = Math.round(j + ux * turnSign);
+                                        const innerI = Math.round(i + uz * turnSign);
+                                        const innerJ = Math.round(j - ux * turnSign);
+
+                                        // 凹岸（攻擊坡）受離心水流強烈側蝕掏刷
+                                        if (outerI > 2 && outerI < NX - 3 && outerJ > 2 && outerJ < NZ - 3) {
+                                            const oIdx = outerJ * NX + outerI;
+                                            const bankCut = Math.min(0.0024, Math.abs(turnCross) * flowVel * 0.0028 * simParams.streamForce / simParams.soilHardness);
+                                            const cutS = Math.min(sandLayer[oIdx] * 0.022, bankCut * 0.5);
+                                            const cutM = Math.min(soilLayer[oIdx] * 0.022, bankCut * 0.5);
+                                            sandLayer[oIdx] -= cutS;
+                                            soilLayer[oIdx] -= cutM;
+                                            nextSuspSand[idx] += cutS;
+                                            nextSuspSoil[idx] += cutM;
+                                        }
+
+                                        // 凸岸（滑走坡）：一般流速下堆積點狀沙洲，高流速強流時亦有微幅沖刷
+                                        if (innerI > 2 && innerI < NX - 3 && innerJ > 2 && innerJ < NZ - 3) {
+                                            const inIdx = innerJ * NX + innerI;
+                                            if (flowVel > 1.15) {
+                                                const innerCut = Math.min(0.0006, (flowVel - 1.15) * 0.0012);
+                                                const iCutS = Math.min(sandLayer[inIdx] * 0.006, innerCut * 0.5);
+                                                const iCutM = Math.min(soilLayer[inIdx] * 0.006, innerCut * 0.5);
+                                                sandLayer[inIdx] -= iCutS;
+                                                soilLayer[inIdx] -= iCutM;
+                                                nextSuspSand[idx] += iCutS;
+                                                nextSuspSoil[idx] += iCutM;
+                                            } else if (!isHillslopeZone) {
+                                                const barRatio = Math.min(0.20, Math.abs(turnCross) * 0.38);
+                                                const barSand = totalMovedSand * barRatio;
+                                                const barSoil = totalMovedSoil * (barRatio * 0.5);
+                                                sandLayer[inIdx] += barSand;
+                                                soilLayer[inIdx] += barSoil;
+                                                totalMovedSand -= barSand;
+                                                totalMovedSoil -= barSoil;
+                                                nextSuspSand[idx] -= barSand;
+                                                nextSuspSoil[idx] -= barSoil;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1665,6 +2298,7 @@
                 applySlopeCollapsePhysics();
             }
             updateTransportedGrains();
+            updateFallingClods();
             updatePebblesPhysics();
 
             pondTurbidity = Math.max(0, pondTurbidity - 0.0004);
@@ -1768,7 +2402,55 @@
             }
         }
 
-        // 自然休止角（Angle of Repose）重力邊坡坍塌：採用 CFL 穩定擴散係數，防止棋盤狀鋸齒破圖
+        const clodGeo = new THREE.DodecahedronGeometry(0.11, 0);
+        const clodMat = new THREE.MeshStandardMaterial({ color: 0x4d3f33, roughness: 0.94, flatShading: true });
+
+        function spawnFallingClod(wx, wy, wz, vx, vz) {
+            if (fallingClods.length >= 36) return;
+            const m = new THREE.Mesh(clodGeo, clodMat);
+            const sc = 0.75 + Math.random() * 0.95;
+            m.scale.set(sc * 1.25, sc * 0.85, sc);
+            m.position.set(wx, wy, wz);
+            m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+            m.castShadow = qualityPreset === 'quality';
+            m.receiveShadow = true;
+            scene.add(m);
+            fallingClods.push({
+                mesh: m,
+                vx: vx + (Math.random() - 0.5) * 0.02,
+                vy: 0.02 + Math.random() * 0.02,
+                vz: vz + (Math.random() - 0.5) * 0.02,
+                life: 45
+            });
+        }
+
+        function updateFallingClods() {
+            for (let k = fallingClods.length - 1; k >= 0; k--) {
+                const c = fallingClods[k];
+                c.vy -= 0.012;
+                c.mesh.position.x += c.vx;
+                c.mesh.position.y += c.vy;
+                c.mesh.position.z += c.vz;
+                c.mesh.rotation.x += 0.14;
+                c.mesh.rotation.z -= 0.12;
+                const gY = sampleHeightAt(c.mesh.position.x, c.mesh.position.z);
+                if (c.mesh.position.y <= gY + 0.04) {
+                    c.mesh.position.y = gY + 0.04;
+                    c.vy *= -0.2;
+                    c.vx *= 0.68;
+                    c.vz *= 0.68;
+                    c.life -= 3;
+                } else {
+                    c.life -= 1;
+                }
+                if (c.life <= 0) {
+                    scene.remove(c.mesh);
+                    fallingClods.splice(k, 1);
+                }
+            }
+        }
+
+        // 自然休止角與塊體崩落 (Angle of Repose + Cohesive Block/Corner Failure)
         function applySlopeCollapsePhysics() {
             const diagDist = Math.hypot(DX, DZ);
             const dirs = [
@@ -1776,7 +2458,8 @@
                 [1, 1, diagDist], [-1, 1, diagDist], [1, -1, diagDist], [-1, -1, diagDist]
             ];
 
-            for (let iter = 0; iter < 4; iter++) {
+            const iters = QUALITY_CONFIGS[qualityPreset].collapseIters;
+            for (let iter = 0; iter < iters; iter++) {
                 const dSand = new Float32Array(gridCount);
                 const dSoil = new Float32Array(gridCount);
 
@@ -1787,16 +2470,17 @@
                         if (totalMovable <= 0.004) continue;
 
                         const currH = 0.06 + totalMovable;
-                        // 區分「高處緊實土堤」與「鬆散沖積扇堆積/平原」：
-                        // 鬆散沙土休止角約 25° (reposeSlope ~ 0.46)，避免沖積扇產生不自然的 58° 尖銳鋸齒狀突起；緊實土堤維持 ~56° 形成 V 型深谷
+                        // 區分「高處緊實硬土塊」與「鬆散沖積扇堆積/平原」：
+                        // 緊實土堆休止角提高至 ~65°-70° (baseRepose ~ 2.15)，能支撐陡峭稜角崖壁；一旦失去支撐或過陡則整塊崩落一角
                         const isLooseDeposit = (currH - initHeight[idx]) > 0.008 || initHeight[idx] < 0.72;
                         const isWetBank = waterDepth[idx] > 0.006 || waterDepth[idx - 1] > 0.010 || waterDepth[idx + 1] > 0.010 || waterDepth[idx - NX] > 0.010 || waterDepth[idx + NX] > 0.010;
-                        const baseRepose = isLooseDeposit ? 0.46 : (1.48 + gravelLayer[idx] * 0.35);
-                        const wetFactor = isWetBank ? (isLooseDeposit ? 0.85 : 0.80) : 1.0;
+                        const baseRepose = isLooseDeposit ? 0.46 : (2.15 + gravelLayer[idx] * 0.60);
+                        const wetFactor = isWetBank ? (isLooseDeposit ? 0.85 : 0.76) : 1.0;
                         const reposeSlope = (baseRepose * wetFactor) / Math.pow(simParams.collapseIntensity, 0.35);
 
                         let maxOver = 0;
                         let excessSum = 0;
+                        let primaryOut = null;
                         const outflows = [];
 
                         for (let d = 0; d < 8; d++) {
@@ -1810,17 +2494,27 @@
 
                             if (diff > limit) {
                                 const over = diff - limit;
-                                if (over > maxOver) maxOver = over;
+                                if (over > maxOver) {
+                                    maxOver = over;
+                                    primaryOut = dirs[d];
+                                }
                                 excessSum += over;
                                 outflows.push({ nIdx, over });
                             }
                         }
 
                         if (outflows.length > 0 && excessSum > 0) {
-                            const safeCap = maxOver * 0.25;
-                            const collapseRate = isLooseDeposit ? 0.11 : 0.06;
-                            const slideAmount = Math.min(totalMovable * 0.22, excessSum * collapseRate * simParams.collapseIntensity, safeCap);
+                            const isBlockSnap = !isLooseDeposit && maxOver > 0.06;
+                            const safeCap = maxOver * (isBlockSnap ? 0.42 : 0.25);
+                            const collapseRate = isLooseDeposit ? 0.11 : (isBlockSnap ? 0.26 : 0.07);
+                            const slideAmount = Math.min(totalMovable * (isBlockSnap ? 0.34 : 0.22), excessSum * collapseRate * simParams.collapseIntensity, safeCap);
                             const sandFrac = sandLayer[idx] / totalMovable;
+
+                            if (iter === 0 && isBlockSnap && primaryOut && Math.random() < 0.22) {
+                                const wx = -BOX_W / 2 + i * DX;
+                                const wz = -BOX_D / 2 + j * DZ;
+                                spawnFallingClod(wx, currH - 0.04, wz, primaryOut[0] * 0.045, primaryOut[1] * 0.045);
+                            }
 
                             for (let k = 0; k < outflows.length; k++) {
                                 const share = slideAmount * (outflows[k].over / excessSum);
@@ -1956,8 +2650,10 @@
         }
 
         function injectWaterAt(wx, wz, rate) {
-            // 集中噴頭注水半徑，避免初始水流過寬刷成寬平 U 型谷，使水流沿單一谷線集中下切出 V 型谷
+            // 依澆水半徑反比分配單位面積水柱衝擊力，實現「大範圍細雨」與「極小水柱強下切」的物理差異
             const radius = simParams.nozzleRadius;
+            const spreadFactor = Math.max(0.32, radius * 1.4);
+            const impactBase = (rate * 0.095 * simParams.streamForce / simParams.soilHardness) / spreadFactor;
             for (let j = 3; j < NZ - 3; j++) {
                 const z = -BOX_D / 2 + j * DZ;
                 for (let i = 3; i < NX - 3; i++) {
@@ -1965,7 +2661,28 @@
                     const d = Math.hypot(x - wx, z - wz);
                     if (d < radius) {
                         const falloff = Math.cos((d / radius) * (Math.PI / 2));
-                        waterDepth[j * NX + i] += rate * 1.45 * falloff;
+                        const idx = j * NX + i;
+                        waterDepth[idx] += (rate * 1.45 * falloff) / spreadFactor;
+
+                        // 水柱持續原地衝擊時，逐步沖散表層礫石並向下鑽挖出深坑洞穴 (Plunge-Pool Cavity)
+                        const jetArmor = Math.max(0.15, 1.0 - gravelLayer[idx] * 0.78);
+                        const coreDrill = 1.0 + 1.6 * falloff * falloff;
+                        const jetCut = impactBase * falloff * falloff * jetArmor * coreDrill;
+                        gravelLayer[idx] = Math.max(0.02, gravelLayer[idx] - jetCut * 0.18 * falloff);
+                        const cutSand = Math.min(sandLayer[idx] * 0.08, jetCut * 0.45);
+                        const cutSoil = Math.min(soilLayer[idx] * 0.085, jetCut * 0.55);
+                        sandLayer[idx] -= cutSand;
+                        soilLayer[idx] -= cutSoil;
+                        suspendedSand[idx] += cutSand;
+                        suspendedSoil[idx] += cutSoil;
+
+                        // 水柱撞擊坑底產生向外濺射排沙動量，避免泥沙滯留坑底
+                        if (d > 0.015) {
+                            const invD = 1.0 / d;
+                            const splashPush = 0.28 * falloff;
+                            flowDirX[idx] = THREE.MathUtils.clamp(flowDirX[idx] + (x - wx) * invD * splashPush, -1.5, 1.5);
+                            flowDirZ[idx] = THREE.MathUtils.clamp(flowDirZ[idx] + (z - wz) * invD * splashPush, -1.5, 1.5);
+                        }
                     }
                 }
             }
@@ -1974,11 +2691,12 @@
 
             for (let k = 0; k < dropCount; k++) {
                 const m = new THREE.Mesh(nozzleDropGeo, nozzleDropMat);
-                const spread = radius * 0.8;
+                const rDrop = Math.sqrt(Math.random()) * radius * 0.92;
+                const aDrop = Math.random() * Math.PI * 2;
                 m.position.set(
-                    wx + (Math.random() - 0.5) * spread,
+                    wx + Math.cos(aDrop) * rDrop,
                     nozzlePos.y - 0.33 - Math.random() * 0.2,
-                    wz + 0.16 + (Math.random() - 0.5) * spread
+                    wz + Math.sin(aDrop) * rDrop
                 );
                 scene.add(m);
                 waterDrops.push({
@@ -2061,14 +2779,20 @@
             }
         }
 
+        const _cSoil = new THREE.Color(0x42362c);      // 深灰褐緊實黏土/自然土壤
+        const _cSand = new THREE.Color(0x6e5f50);      // 灰褐乾燥土塊基色 (硬質土堆而非軟沙堆)
+        const _cGravel = new THREE.Color(0x78716c);    // 灰褐色礫石護面
+        const _cDepSand = new THREE.Color(0xb5894c);   // 分選堆積出的粗沙沖積扇與海濱沙灘
+        const _cDepSoil = new THREE.Color(0x281e16);   // 遠距沉積的深暗濕泥
+        const _tmpCol = new THREE.Color();
+
         function syncTerrainGeometry() {
             const posAttr = terrainGeo.attributes.position;
             const colAttr = terrainGeo.attributes.color;
             const waterPosAttr = waterGeo ? waterGeo.attributes.position : null;
-
-            const cSoil = new THREE.Color(0x522e19);      // 深咖啡色細泥土
-            const cSand = new THREE.Color(0xebb35a);      // 亮金黃色粗沙
-            const cGravel = new THREE.Color(0x78716c);    // 灰褐色礫石護面
+            syncFrameCounter++;
+            const normInt = QUALITY_CONFIGS[qualityPreset].normalInterval;
+            const shouldComputeNormals = (syncFrameCounter % normInt) === 0;
 
             for (let k = 0; k < gridCount; k++) {
                 const s = soilLayer[k];
@@ -2076,33 +2800,39 @@
                 const w = waterDepth[k];
                 const bedY = 0.06 + s + sa;
 
-                posAttr.setY(k, bedY);
+                posAttr.setY(k, showDiffMode ? Math.min(bedY, initHeight[k]) : bedY);
 
                 const sum = s + sa + 1e-5;
                 const sandFrac = sa / sum;
-                const col = cSoil.clone().lerp(cSand, sandFrac);
+                _tmpCol.copy(_cSoil).lerp(_cSand, sandFrac);
 
-                // 平順自然地呈現「粗沙沖積扇 (暖金黃沙)」與「外緣細泥土堆積帶 (深褐濕泥)」
+                // 僅在被搬運分選堆積出的區域呈現粗沙沖積扇/海灘與深褐細泥帶
                 const depSand = sa - initSandLayer[k];
                 const depSoil = s - initSoilLayer[k];
                 if (depSand > 0.004) {
-                    col.lerp(new THREE.Color(0xeab308), Math.min(0.76, Math.pow(depSand * 3.8, 0.85)));
+                    _tmpCol.lerp(_cDepSand, Math.min(0.80, Math.pow(depSand * 3.8, 0.85)));
                 }
                 if (depSoil > 0.004) {
-                    col.lerp(new THREE.Color(0x3b1d0c), Math.min(0.82, Math.pow(depSoil * 3.8, 0.85)));
+                    _tmpCol.lerp(_cDepSoil, Math.min(0.82, Math.pow(depSoil * 3.8, 0.85)));
                 }
 
                 if (gravelLayer[k] > 0.15) {
-                    col.lerp(cGravel, Math.min(0.65, gravelLayer[k] * 0.7));
+                    _tmpCol.lerp(_cGravel, Math.min(0.65, gravelLayer[k] * 0.7));
                 }
 
-                // 濕潤沙土自然變深，讓河道底床在半透明水層下呈現真實濕潤質感
-                if (w > 0.0005) {
-                    const wetDarken = Math.min(0.42, Math.pow(w * 28.0, 0.5) * 0.42);
-                    col.multiplyScalar(1.0 - wetDarken);
-                }
+                colAttr.setXYZ(k, _tmpCol.r, _tmpCol.g, _tmpCol.b);
 
-                colAttr.setXYZ(k, col.r, col.g, col.b);
+                // 更新海底/海岸高程 (R) 與土壤濕潤度 (G) DataTexture
+                if (bedHeightArray) {
+                    const bNorm = THREE.MathUtils.clamp(bedY / 0.60, 0.0, 1.0);
+                    const bByte = Math.round(bNorm * 255);
+                    const wetByte = Math.round(THREE.MathUtils.clamp(soilWetness[k], 0.0, 1.0) * 255);
+                    const p4 = k * 4;
+                    bedHeightArray[p4] = bByte;
+                    bedHeightArray[p4 + 1] = wetByte;
+                    bedHeightArray[p4 + 2] = bByte;
+                    bedHeightArray[p4 + 3] = 255;
+                }
 
                 // 更新水體 DataTexture (RGBA: 非線性水深, 流向X, 流向Z, 懸浮泥沙混濁度)
                 if (waterDataArray) {
@@ -2118,35 +2848,42 @@
                     waterDataArray[p4 + 3] = Math.round(turbNorm * 255);
                 }
 
-                // 更新獨立水面網格高程 (乾地向下收斂避免破圖，濕區與岸線邊緣平滑覆蓋於河床上方)
+                // 更新獨立水面網格高程 (抬升最小間隙至 0.014m 避免與地形網格 Z-fighting 閃爍)
                 if (waterPosAttr) {
-                    if (w > 0.0003) {
-                        const waterLift = Math.min(0.16, 0.006 + Math.pow(w, 0.72) * 0.28);
+                    if (w > 0.0004) {
+                        const waterLift = Math.min(0.18, 0.014 + Math.pow(w, 0.72) * 0.28);
                         waterPosAttr.setY(k, bedY + waterLift);
                     } else {
                         const i = k % NX;
                         const j = (k - i) / NX;
                         let nearWet = false;
-                        if (i > 0 && waterDepth[k - 1] > 0.0003) nearWet = true;
-                        else if (i < NX - 1 && waterDepth[k + 1] > 0.0003) nearWet = true;
-                        else if (j > 0 && waterDepth[k - NX] > 0.0003) nearWet = true;
-                        else if (j < NZ - 1 && waterDepth[k + NX] > 0.0003) nearWet = true;
-                        waterPosAttr.setY(k, nearWet ? bedY + 0.002 : bedY - 0.035);
+                        if (i > 0 && waterDepth[k - 1] > 0.0004) nearWet = true;
+                        else if (i < NX - 1 && waterDepth[k + 1] > 0.0004) nearWet = true;
+                        else if (j > 0 && waterDepth[k - NX] > 0.0004) nearWet = true;
+                        else if (j < NZ - 1 && waterDepth[k + NX] > 0.0004) nearWet = true;
+                        waterPosAttr.setY(k, nearWet ? bedY + 0.005 : bedY - 0.045);
                     }
                 }
             }
 
             posAttr.needsUpdate = true;
             colAttr.needsUpdate = true;
-            terrainGeo.computeVertexNormals();
+            if (shouldComputeNormals) {
+                terrainGeo.computeVertexNormals();
+            }
             updateTerrainSkirt();
 
+            if (bedHeightTex) {
+                bedHeightTex.needsUpdate = true;
+            }
             if (waterDataTex) {
                 waterDataTex.needsUpdate = true;
             }
             if (waterPosAttr) {
                 waterPosAttr.needsUpdate = true;
-                waterGeo.computeVertexNormals();
+                if (shouldComputeNormals) {
+                    waterGeo.computeVertexNormals();
+                }
             }
         }
 
@@ -2159,14 +2896,69 @@
             playSound('tap');
         }
 
+        function setQualityPreset(mode) {
+            if (!QUALITY_CONFIGS[mode]) return;
+            qualityPreset = mode;
+            const cfg = QUALITY_CONFIGS[mode];
+
+            const map = { performance: 'qmode-perf', balanced: 'qmode-bal', quality: 'qmode-qual' };
+            Object.keys(map).forEach(k => {
+                const btn = document.getElementById(map[k]);
+                if (!btn) return;
+                btn.className = (k === mode)
+                    ? 'btn-tactile py-1.5 px-2 rounded-lg text-xs font-bold bg-sky-600 text-white shadow'
+                    : 'btn-tactile py-1.5 px-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
+            });
+            const label = document.getElementById('quality-mode-val');
+            if (label) {
+                label.textContent = cfg.label;
+                label.className = mode === 'performance'
+                    ? 'text-[11px] font-bold text-amber-400'
+                    : (mode === 'quality' ? 'text-[11px] font-bold text-sky-400' : 'text-[11px] font-bold text-emerald-400');
+            }
+
+            if (renderer) {
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxDpr));
+                renderer.shadowMap.enabled = cfg.shadows;
+                renderer.shadowMap.needsUpdate = true;
+            }
+            if (sunLight) {
+                sunLight.castShadow = cfg.shadows;
+                sunLight.shadow.radius = cfg.shadowRadius;
+                if (sunLight.shadow.mapSize.width !== cfg.shadowSize) {
+                    sunLight.shadow.mapSize.width = cfg.shadowSize;
+                    sunLight.shadow.mapSize.height = cfg.shadowSize;
+                    if (sunLight.shadow.map) {
+                        sunLight.shadow.map.dispose();
+                        sunLight.shadow.map = null;
+                    }
+                }
+            }
+            if (terrainMat) {
+                terrainMat.envMapIntensity = cfg.envIntensity;
+            }
+            if (terrainShaderUniforms) terrainShaderUniforms.uQuality.value = cfg.shaderQuality;
+            if (pondUniforms) pondUniforms.uQuality.value = cfg.shaderQuality;
+            if (waterUniforms) waterUniforms.uQuality.value = cfg.shaderQuality;
+
+            while (sedimentGrains.length > cfg.maxGrains) {
+                const old = sedimentGrains.shift();
+                if (old && old.mesh) scene.remove(old.mesh);
+            }
+
+            onWindowResize();
+            playSound('tap');
+            showToast(`已切換為「${cfg.label}」彩現模式`);
+        }
+
         function changeFontScale(delta) {
-            currentRootFontSize = Math.max(14, Math.min(24, currentRootFontSize + delta));
+            currentRootFontSize = Math.max(14, Math.min(28, currentRootFontSize + delta));
             applyFontScale();
             playSound('tap');
         }
 
         function resetFontScale() {
-            currentRootFontSize = 18;
+            currentRootFontSize = 20;
             applyFontScale();
             playSound('tap');
         }
@@ -2176,7 +2968,7 @@
             const pct = Math.round((currentRootFontSize / 16) * 100);
             const label = document.getElementById('font-scale-val');
             if (label) {
-                label.textContent = currentRootFontSize === 18 ? `${pct}% (預設)` : `${pct}%`;
+                label.textContent = currentRootFontSize === 20 ? `${pct}% (預設)` : `${pct}%`;
             }
             setTimeout(onWindowResize, 50);
         }
@@ -2190,6 +2982,7 @@
                 document.getElementById('param-hardness-val').textContent = `${val.toFixed(1)}x`;
             } else if (key === 'nozzleRadius') {
                 document.getElementById('param-radius-val').textContent = `${val.toFixed(2)} m`;
+                syncRadiusPresetButtons(val);
             } else if (key === 'collapseIntensity') {
                 document.getElementById('param-collapse-val').textContent = `${val.toFixed(1)}x`;
             } else if (key === 'rainMultiplier') {
@@ -2271,20 +3064,180 @@
             playSound('tap');
         }
 
-        function setFlowLevel(lvl) {
-            flowLevel = lvl;
-            const ids = ['flow-off', 'flow-low', 'flow-med', 'flow-high'];
-            ids.forEach((id, idx) => {
-                const btn = document.getElementById(id);
-                btn.className = (idx === lvl)
+        function syncRadiusPresetButtons(radiusVal) {
+            const presets = [
+                { id: 'radius-xs', val: 0.22 },
+                { id: 'radius-sm', val: 0.38 },
+                { id: 'radius-md', val: 0.68 },
+                { id: 'radius-lg', val: 1.15 }
+            ];
+            presets.forEach(p => {
+                const btn = document.getElementById(p.id);
+                if (!btn) return;
+                const isActive = Math.abs(radiusVal - p.val) < 0.03;
+                btn.className = isActive
                     ? 'btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white shadow'
                     : 'btn-tactile px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
             });
+        }
+
+        function setNozzleRadiusPreset(val, activeId) {
+            simParams.nozzleRadius = val;
+            const slider = document.getElementById('slider-radius');
+            if (slider) slider.value = val;
+            const label = document.getElementById('param-radius-val');
+            if (label) label.textContent = `${val.toFixed(2)} m`;
+            syncRadiusPresetButtons(val);
             playSound('tap');
             updateObservationPanel();
         }
 
+        let lastActiveFlowAmount = 50;
+        let flowSliderStartVal = 50;
+
+        function onFlowSliderPointerDown() {
+            const slider = document.getElementById('flow-amount-slider');
+            flowSliderStartVal = slider ? (parseInt(slider.value, 10) || 0) : flowAmount;
+        }
+
+        function onFlowSliderClick(event) {
+            const slider = document.getElementById('flow-amount-slider');
+            const currVal = slider ? (parseInt(slider.value, 10) || 0) : flowAmount;
+            if (currVal !== flowSliderStartVal) {
+                event.stopPropagation();
+            }
+        }
+
+        function toggleFlowPause(event) {
+            if (flowAmount > 0) {
+                lastActiveFlowAmount = flowAmount;
+                setFlowAmount(0);
+            } else {
+                setFlowAmount(lastActiveFlowAmount > 0 ? lastActiveFlowAmount : 50);
+            }
+            playSound('tap');
+        }
+
+        function setFlowAmount(rawVal) {
+            const val = Math.max(0, Math.min(100, parseInt(rawVal, 10) || 0));
+            if (val > 0) lastActiveFlowAmount = val;
+            flowAmount = val;
+            flowLevel = val === 0 ? 0 : (val <= 30 ? 1 : (val <= 68 ? 2 : 3));
+
+            const slider = document.getElementById('flow-amount-slider');
+            const pill = document.getElementById('flow-control-pill');
+            const labelEl = document.getElementById('flow-amount-label');
+            const valEl = document.getElementById('flow-amount-val');
+
+            if (slider) {
+                if (parseInt(slider.value, 10) !== val) slider.value = val;
+                slider.className = val === 0
+                    ? 'w-24 sm:w-28 accent-slate-500 opacity-60 grayscale cursor-pointer'
+                    : 'w-24 sm:w-28 accent-sky-400 cursor-pointer';
+            }
+            if (pill) {
+                pill.className = val === 0
+                    ? 'btn-tactile flex items-center gap-2 bg-slate-900/90 hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl border border-slate-700 cursor-pointer transition-colors'
+                    : 'btn-tactile flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700/90 px-2.5 py-1.5 rounded-xl border border-slate-700 cursor-pointer transition-colors';
+            }
+            if (labelEl) {
+                labelEl.className = val === 0
+                    ? 'text-xs font-bold text-slate-400 shrink-0'
+                    : 'text-xs font-bold text-slate-300 shrink-0';
+            }
+            if (valEl) {
+                valEl.textContent = val === 0 ? '停水' : `${val}%`;
+                valEl.className = val === 0
+                    ? 'text-xs font-mono font-bold text-slate-400 min-w-[54px] text-right'
+                    : 'text-xs font-mono font-bold text-sky-300 min-w-[54px] text-right';
+            }
+            updateObservationPanel();
+        }
+
+        function setFlowLevel(lvl) {
+            const mapped = [0, 22, 50, 92];
+            const amt = mapped[Math.max(0, Math.min(3, lvl))];
+            setFlowAmount(amt);
+            playSound('tap');
+        }
+
+        function setChaseHighest(active) {
+            enableChaseHighest = active;
+            const btn = document.getElementById('chase-high-btn');
+            const badge = document.getElementById('chase-high-badge');
+            const title = document.getElementById('chase-high-title');
+            const sub = document.getElementById('chase-high-sub');
+            if (!btn) return;
+            if (active) {
+                btn.className = 'btn-tactile bg-yellow-400 hover:bg-yellow-300 border border-yellow-200 rounded-xl p-2 text-left flex items-center gap-2.5 shadow-lg';
+                if (badge) badge.className = 'w-7 h-7 rounded-lg bg-slate-950 border border-slate-900 flex items-center justify-center text-yellow-400 font-black text-xs shrink-0';
+                if (title) {
+                    title.className = 'text-xs font-black text-slate-950';
+                    title.textContent = '追高澆水：開';
+                }
+                if (sub) sub.className = 'text-[10px] font-bold text-slate-900';
+                const pt = findHighestMoundPoint();
+                chaseTargetPos.x = pt.x;
+                chaseTargetPos.z = pt.z;
+                nozzlePos.x = pt.x;
+                nozzlePos.z = pt.z;
+                nozzleGroup.position.copy(nozzlePos);
+                if (flowLevel === 0) setFlowLevel(2);
+            } else {
+                btn.className = 'btn-tactile bg-slate-950 hover:bg-slate-900 border border-yellow-400/75 rounded-xl p-2 text-left flex items-center gap-2.5';
+                if (badge) badge.className = 'w-7 h-7 rounded-lg bg-yellow-400/15 border border-yellow-400 flex items-center justify-center text-yellow-400 font-black text-xs shrink-0';
+                if (title) {
+                    title.className = 'text-xs font-bold text-yellow-400';
+                    title.textContent = '追高澆水：關';
+                }
+                if (sub) sub.className = 'text-[10px] text-yellow-300/80';
+            }
+        }
+
+        function toggleChaseHighest() {
+            setChaseHighest(!enableChaseHighest);
+            playSound('tap');
+            updateObservationPanel();
+            showToast(enableChaseHighest
+                ? '已開啟「追高澆水」：噴頭將自動追蹤並沖刷土堤最高點'
+                : '已關閉「追高澆水」');
+        }
+
+        function findHighestMoundPoint() {
+            // 沿著與土堤走向 (Z 軸) 垂直的中央橫剖面 (Z = 0) 掃描 X 軸最高點
+            const jCenter = Math.round((NZ - 1) / 2);
+            let maxH = -Infinity;
+            let bestX = 0;
+            for (let i = 4; i < NX - 4; i++) {
+                const x = -BOX_W / 2 + i * DX;
+                if (Math.abs(x) > BOX_W / 2 - 1.2) continue;
+                const idx = jCenter * NX + i;
+                const h = 0.06 + soilLayer[idx] + sandLayer[idx];
+                if (h > maxH) {
+                    maxH = h;
+                    bestX = x;
+                }
+            }
+            return { x: bestX, z: 0.0, h: maxH };
+        }
+
+        function updateChaseHighestNozzle() {
+            if (!enableChaseHighest) return;
+            if (uiFrameCounter % 12 === 0) {
+                const pt = findHighestMoundPoint();
+                const currTargetH = sampleHeightAt(chaseTargetPos.x, chaseTargetPos.z);
+                if (pt.h > currTargetH + 0.015) {
+                    chaseTargetPos.x = pt.x;
+                    chaseTargetPos.z = pt.z;
+                }
+            }
+            nozzlePos.x += (chaseTargetPos.x - nozzlePos.x) * 0.14;
+            nozzlePos.z += (chaseTargetPos.z - nozzlePos.z) * 0.14;
+            nozzleGroup.position.copy(nozzlePos);
+        }
+
         function moveNozzleTo(side) {
+            if (enableChaseHighest) setChaseHighest(false);
             if (side === 'summit') {
                 nozzlePos.set(0.0, 7.25, 0.0);
             } else if (side === 'steep') {
@@ -2563,7 +3516,7 @@
                 const pts = Array.from(activePointers.values());
                 const currDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
                 if (initialPinchDist > 10 && currDist > 10) {
-                    camSpherical.radius = Math.max(9.0, Math.min(54.0, initialPinchRadius * (initialPinchDist / currDist)));
+                    camSpherical.radius = Math.max(0.45, Math.min(54.0, initialPinchRadius * (initialPinchDist / currDist)));
                 }
                 const currCenterX = (pts[0].x + pts[1].x) * 0.5;
                 const currCenterY = (pts[0].y + pts[1].y) * 0.5;
@@ -2575,6 +3528,7 @@
             }
 
             if (isDraggingNozzle && activePointers.size === 1) {
+                if (enableChaseHighest) setChaseHighest(false);
                 const ndc = getNDC(e);
                 raycaster.setFromCamera(ndc, camera);
                 const pt = new THREE.Vector3();
@@ -2600,7 +3554,7 @@
                 const dy = e.clientY - lastOrbitPos.y;
                 lastOrbitPos = { x: e.clientX, y: e.clientY };
                 camSpherical.theta -= dx * 0.0075;
-                camSpherical.phi = Math.max(0.24, Math.min(1.36, camSpherical.phi - dy * 0.0065));
+                camSpherical.phi = Math.max(0.08, Math.min(2.55, camSpherical.phi - dy * 0.0065));
                 updateCameraTransform();
             }
         });
@@ -2630,7 +3584,8 @@
 
         canvas.addEventListener('wheel', e => {
             e.preventDefault();
-            camSpherical.radius = Math.max(9.0, Math.min(54.0, camSpherical.radius + e.deltaY * 0.014));
+            const zoomStep = e.deltaY * Math.max(0.0022, camSpherical.radius * 0.00075);
+            camSpherical.radius = Math.max(0.45, Math.min(54.0, camSpherical.radius + zoomStep));
             updateCameraTransform();
         }, { passive: false });
 
@@ -2661,13 +3616,27 @@
             if (pondUniforms) pondUniforms.uTime.value = elapsedSec;
 
             stepErosionPhysics();
+            updateChaseHighestNozzle();
 
-            const groundBelowNozzle = sampleHeightAt(nozzlePos.x, nozzlePos.z + 0.16);
-            nozzleRing.position.set(nozzlePos.x, groundBelowNozzle + 0.03, nozzlePos.z + 0.16);
             nozzleRing.visible = flowLevel > 0;
-            const radiusFactor = simParams.nozzleRadius / 0.56;
-            const ringScale = (0.85 + flowLevel * 0.25 + Math.sin(Date.now() * 0.008) * 0.06) * radiusFactor;
-            nozzleRing.scale.set(ringScale, ringScale, 1);
+            if (nozzleRing.visible) {
+                const rOut = simParams.nozzleRadius * (1.0 + Math.sin(Date.now() * 0.008) * 0.025);
+                const rIn = rOut * 0.85;
+                const posAttr = nozzleRing.geometry.attributes.position;
+                const ringSegs = 48;
+                for (let s = 0; s <= ringSegs; s++) {
+                    const ang = (s / ringSegs) * Math.PI * 2;
+                    const cs = Math.cos(ang);
+                    const sn = Math.sin(ang);
+                    const ix = THREE.MathUtils.clamp(nozzlePos.x + cs * rIn, -BOX_W / 2 + 0.1, BOX_W / 2 - 0.1);
+                    const iz = THREE.MathUtils.clamp(nozzlePos.z + sn * rIn, -BOX_D / 2 + 0.1, BOX_D / 2 - 0.1);
+                    const ox = THREE.MathUtils.clamp(nozzlePos.x + cs * rOut, -BOX_W / 2 + 0.1, BOX_W / 2 - 0.1);
+                    const oz = THREE.MathUtils.clamp(nozzlePos.z + sn * rOut, -BOX_D / 2 + 0.1, BOX_D / 2 - 0.1);
+                    posAttr.setXYZ(s * 2, ix, sampleHeightAt(ix, iz) + 0.045, iz);
+                    posAttr.setXYZ(s * 2 + 1, ox, sampleHeightAt(ox, oz) + 0.045, oz);
+                }
+                posAttr.needsUpdate = true;
+            }
 
             for (let i = waterDrops.length - 1; i >= 0; i--) {
                 const d = waterDrops[i];
@@ -2683,26 +3652,21 @@
                     if (d.mesh.position.y <= gY + 0.03) {
                         d.onGround = true;
                         d.mesh.position.y = gY + 0.03;
+                        const ang = Math.random() * Math.PI * 2;
+                        const spd = 0.015 + Math.random() * 0.025;
+                        d.vx = Math.cos(ang) * spd;
+                        d.vz = Math.sin(ang) * spd;
+                        d.vy = 0.025 + Math.random() * 0.025;
+                        d.life = Math.min(d.life, 0.22);
                     }
                 } else {
-                    const step = 0.2;
-                    const hL = sampleHeightAt(px - step, pz);
-                    const hR = sampleHeightAt(px + step, pz);
-                    const hU = sampleHeightAt(px, pz - step);
-                    const hD = sampleHeightAt(px, pz + step);
-                    const gx = (hL - hR) / (2 * step);
-                    const gz = (hU - hD) / (2 * step);
-                    const mag = Math.hypot(gx, gz);
-
-                    if (mag > 0.002) {
-                        const spd = Math.min(0.11, 0.032 + mag * 0.085);
-                        d.mesh.position.x += (gx / mag) * spd + (Math.random() - 0.5) * 0.018;
-                        d.mesh.position.z += (gz / mag) * spd + (Math.random() - 0.5) * 0.018;
-                    } else {
-                        d.life -= 0.03;
-                    }
-                    d.mesh.position.y = sampleHeightAt(d.mesh.position.x, d.mesh.position.z) + 0.03;
-                    d.life -= 0.0055;
+                    // 落地後僅呈現短暫濺起水花並融入水面，避免在平緩河道累積白色抖動圓點
+                    d.mesh.position.x += d.vx;
+                    d.mesh.position.y += d.vy;
+                    d.mesh.position.z += d.vz;
+                    d.vy -= 0.008;
+                    if (d.mesh.position.y < gY) d.mesh.position.y = gY;
+                    d.life -= 0.032;
                 }
 
                 if (d.life <= 0 || Math.abs(d.mesh.position.x) > BOX_W / 2 - 0.25 || Math.abs(d.mesh.position.z) > BOX_D / 2 - 0.25) {
@@ -2712,64 +3676,28 @@
             }
 
             uiFrameCounter++;
+            if (showDiffMode && (uiFrameCounter % 10 === 0)) {
+                updateDiffOverlayMeshes();
+            }
             if (uiFrameCounter % 15 === 0) {
                 updateObservationPanel();
             }
 
+            updateFixedLabelScales();
             renderer.render(scene, camera);
         }
 
         window.onload = function () {
-            initThreeScene();
-            setFlowLevel(2);
-            animateLoop();
+            try {
+                initThreeScene();
+                onWindowResize();
+                setFlowLevel(2);
+                animateLoop();
+            } catch (err) {
+                console.error('3D 場景初始化錯誤:', err);
+                showToast('3D 場景初始化失敗：' + (err && err.message ? err.message : err));
+            }
         };
     </script>
-    <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
-    import {
-      getDatabase,
-      ref,
-      runTransaction,
-      onValue,
-      push,
-      set,
-      onDisconnect
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-  
-    const firebaseConfig = {
-      apiKey: "AIzaSyBexXd35izQ14hBfiO7iiUUOESRLg5X36E",
-      authDomain: "bdlab-stats.firebaseapp.com",
-      databaseURL: "https://bdlab-stats-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "bdlab-stats",
-      storageBucket: "bdlab-stats.firebasestorage.app",
-      messagingSenderId: "447928041443",
-      appId: "1:447928041443:web:e7cce92df82e06741eead6",
-      measurementId: "G-Z1NFZ8NQ3J"
-    };
-  
-    // 記得每個不同的 GitHub Page 換成不同代稱
-    const PAGE_ID = "fluvial-processes-simulator";
-  
-    const app = initializeApp(firebaseConfig);
-    const analytics = getAnalytics(app);
-    const db = getDatabase(app);
-  
-    // A. 累計瀏覽次數（進站 +1）
-    runTransaction(ref(db, `stats/${PAGE_ID}/views`), (current) => (current || 0) + 1)
-      .catch((err) => console.error("瀏覽數寫入失敗：", err));
-  
-    // B. 即時在線追蹤（關網頁／斷線自動移除）
-    const onlineListRef = ref(db, `online/${PAGE_ID}`);
-    onValue(ref(db, ".info/connected"), (snap) => {
-      if (snap.val() === true) {
-        const myConnRef = push(onlineListRef);
-        onDisconnect(myConnRef).remove().then(() => {
-          set(myConnRef, true);
-        });
-      }
-    });
-  </script>
 </body>
 </html>
